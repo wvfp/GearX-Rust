@@ -8,3 +8,5 @@ pub mod protocol;
 pub mod server;
 pub mod client;
 pub mod app;
+#[cfg(feature = "agent-grpc")]
+pub mod grpc;
