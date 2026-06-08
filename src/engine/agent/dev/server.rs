@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use tokio::sync::Mutex;
+use tokio::sync::{mpsc, Mutex};
 
 use crate::engine::agent::dev::protocol::{
     decode_frame, encode_frame, AgentSummary, HostCommand, HostEvent, ToolSummary,
@@ -18,6 +18,9 @@ use crate::engine::agent::dev::protocol::{
 use crate::engine::kernel::agent_core::backend::{BackendRegistry, LlmRequest, Message};
 use crate::engine::kernel::agent_core::tool::ToolRegistry;
 use crate::engine::kernel::platform::ipc::IpcError;
+
+/// Channel buffer size used by `HostState::dispatch` and its consumers.
+const DISPATCH_CHANNEL_CAPACITY: usize = 8;
 
 /// Per-process state the server needs to answer commands.
 pub struct HostState {
@@ -53,6 +56,252 @@ impl HostState {
         self.tools = tools;
         self
     }
+
+    /// Run a single `HostCommand` and stream the resulting `HostEvent`s into
+    /// `tx` until the command is fully handled (Done / Bye / Error) or the
+    /// receiver is dropped.
+    ///
+    /// This is the shared command-handling core used by both the JSON/TCP
+    /// server and (future) gRPC server. Transports should spawn this method
+    /// on a background task and consume the channel to serialize events
+    /// onto their own wire format.
+    pub async fn dispatch(
+        &self,
+        cmd: HostCommand,
+        tx: mpsc::Sender<HostEvent>,
+    ) {
+        match cmd {
+            HostCommand::ListAgents => {
+                let _ = tx
+                    .send(HostEvent::Agents {
+                        items: self.agents.clone(),
+                    })
+                    .await;
+            }
+            HostCommand::ListTools => {
+                let _ = tx
+                    .send(HostEvent::Tools {
+                        items: self.tools.clone(),
+                    })
+                    .await;
+            }
+            HostCommand::Reset { agent_id } => {
+                self.histories.lock().await.remove(&agent_id);
+                let _ = tx
+                    .send(HostEvent::Done {
+                        reason: "reset".into(),
+                    })
+                    .await;
+            }
+            HostCommand::Prompt { agent_id, text } => {
+                self.run_prompt(agent_id, text, tx).await;
+            }
+            HostCommand::Shutdown => {
+                let _ = tx.send(HostEvent::Bye).await;
+            }
+        }
+    }
+
+    /// Run one full `Prompt` cycle against the configured backend and tool
+    /// registry. Streams events into `tx` in the order: `TextDelta` (if any)
+    /// → `ToolCall` (per call) → `ToolResult` (per call) → `Done`.
+    ///
+    /// History is updated so the next prompt for the same agent sees the
+    /// (user, assistant, tool_result) tuples.
+    async fn run_prompt(
+        &self,
+        agent_id: String,
+        text: String,
+        tx: mpsc::Sender<HostEvent>,
+    ) {
+        // Resolve a backend. We always use the *current default* so the user
+        // can swap implementations (mock vs real) without restarting the host.
+        let backend = match self.backends.current_default() {
+            Some(b) => b,
+            None => {
+                let _ = tx
+                    .send(HostEvent::Error {
+                        message: "no LLM backend registered".into(),
+                    })
+                    .await;
+                return;
+            }
+        };
+
+        // Fetch the per-agent history (cloning into a local Vec so we can
+        // mutate freely). We then push the user message into BOTH the local
+        // copy and the persisted map.
+        let mut history = {
+            let h = self.histories.lock().await;
+            h.get(&agent_id).cloned().unwrap_or_default()
+        };
+        history.push(Message {
+            role: "user".into(),
+            content: text,
+            tool_call_id: None,
+            name: None,
+        });
+
+        // Build the request once. The LlmRequest.tools field is JSON, so we
+        // pass an empty vec when no tools are registered.
+        let tools_json: Vec<serde_json::Value> = self
+            .tools
+            .iter()
+            .map(|t| {
+                serde_json::json!({
+                    "name": t.name,
+                    "description": t.description,
+                })
+            })
+            .collect();
+        let req = LlmRequest {
+            model: self.default_model.clone(),
+            messages: history.clone(),
+            tools: tools_json,
+        };
+
+        let resp = match backend.complete(req).await {
+            Ok(r) => r,
+            Err(e) => {
+                let _ = tx
+                    .send(HostEvent::Error {
+                        message: format!("backend error: {e}"),
+                    })
+                    .await;
+                return;
+            }
+        };
+
+        // Track how many events we've pushed so far so that auto-generated
+        // tool-call ids (when the LLM doesn't provide one) keep the same
+        // numbering scheme the free-function dispatch used to produce.
+        let mut events_pushed: usize = 0;
+        if !resp.content.is_empty() {
+            let _ = tx
+                .send(HostEvent::TextDelta {
+                    content: resp.content.clone(),
+                })
+                .await;
+            events_pushed += 1;
+        }
+
+        // Walk the tool calls. For each one we look it up in the tool registry,
+        // invoke it, and emit the corresponding events.
+        let mut tool_results: Vec<(String, String, serde_json::Value)> = Vec::new();
+        for call in &resp.tool_calls {
+            let id = call
+                .id
+                .clone()
+                .unwrap_or_else(|| format!("call_{}", events_pushed));
+            let _ = tx
+                .send(HostEvent::ToolCall {
+                    id: id.clone(),
+                    name: call.name.clone(),
+                    args: call.args.clone(),
+                })
+                .await;
+            events_pushed += 1;
+            match self.tool_registry.get(&call.name) {
+                Some(tool) => match tool.invoke_json(call.args.clone()) {
+                    Ok(out) => {
+                        let content = serde_json::to_string(&out)
+                            .unwrap_or_else(|_| "<unprintable>".into());
+                        let _ = tx
+                            .send(HostEvent::ToolResult {
+                                id: id.clone(),
+                                name: call.name.clone(),
+                                content: content.clone(),
+                            })
+                            .await;
+                        events_pushed += 1;
+                        tool_results.push((id, call.name.clone(), out));
+                    }
+                    Err(e) => {
+                        let msg = format!("tool error: {e}");
+                        let _ = tx
+                            .send(HostEvent::ToolResult {
+                                id: id.clone(),
+                                name: call.name.clone(),
+                                content: msg.clone(),
+                            })
+                            .await;
+                        events_pushed += 1;
+                        tool_results.push((
+                            id,
+                            call.name.clone(),
+                            serde_json::Value::String(msg),
+                        ));
+                    }
+                },
+                None => {
+                    let msg = format!("tool not found: {}", call.name);
+                    let _ = tx
+                        .send(HostEvent::ToolResult {
+                            id: id.clone(),
+                            name: call.name.clone(),
+                            content: msg.clone(),
+                        })
+                        .await;
+                    events_pushed += 1;
+                    tool_results.push((
+                        id,
+                        call.name.clone(),
+                        serde_json::Value::String(msg),
+                    ));
+                }
+            }
+        }
+
+        // Persist the turn. For multi-turn tool loops the (assistant + tool
+        // result) pairs go into history so the next prompt sees them.
+        {
+            let mut h = self.histories.lock().await;
+            let last_user = history
+                .last()
+                .map(|m| m.content.clone())
+                .unwrap_or_default();
+            h.entry(agent_id.clone()).or_default().push(Message {
+                role: "user".into(),
+                content: last_user,
+                tool_call_id: None,
+                name: None,
+            });
+            if !resp.tool_calls.is_empty() {
+                h.entry(agent_id.clone()).or_default().push(Message {
+                    role: "assistant".into(),
+                    content: resp.content.clone(),
+                    tool_call_id: None,
+                    name: Some(
+                        resp.tool_calls
+                            .first()
+                            .map(|c| c.name.clone())
+                            .unwrap_or_default(),
+                    ),
+                });
+                for (id, _name, out) in &tool_results {
+                    let content = serde_json::to_string(out)
+                        .unwrap_or_else(|_| "<unprintable>".into());
+                    h.entry(agent_id.clone()).or_default().push(Message {
+                        role: "tool".into(),
+                        content,
+                        tool_call_id: Some(id.clone()),
+                        name: None,
+                    });
+                }
+            }
+        }
+
+        let reason = if resp.tool_calls.is_empty() {
+            "stop"
+        } else {
+            "tool_calls"
+        };
+        let _ = tx
+            .send(HostEvent::Done {
+                reason: reason.into(),
+            })
+            .await;
+    }
 }
 
 /// Serve exactly one client connection. Returns when the client disconnects,
@@ -83,8 +332,21 @@ pub async fn serve(listener: TcpListener, state: Arc<HostState>) -> Result<(), I
             };
             let cmd: HostCommand = serde_json::from_value(value)
                 .map_err(|_| IpcError::Closed)?;
-            let events = dispatch(&state, cmd).await;
-            for event in events {
+
+            // Drive the command through the shared `HostState::dispatch`
+            // core. The dispatch task is spawned so events stream as
+            // they're produced; the JSON server is just a wire adapter
+            // that turns the channel into length-prefixed JSON frames.
+            let (tx, mut rx) = mpsc::channel::<HostEvent>(DISPATCH_CHANNEL_CAPACITY);
+            let state_for_dispatch = state.clone();
+            tokio::spawn(async move {
+                state_for_dispatch.dispatch(cmd, tx).await;
+            });
+
+            // Drain the dispatch channel. `Bye` is the terminal marker for
+            // the `Shutdown` command and closes the connection; any other
+            // command ends when the spawned task drops its `tx`.
+            while let Some(event) = rx.recv().await {
                 let is_bye = matches!(event, HostEvent::Bye);
                 let frame = encode_frame(
                     &serde_json::to_value(&event).expect("serialize event"),
@@ -97,185 +359,6 @@ pub async fn serve(listener: TcpListener, state: Arc<HostState>) -> Result<(), I
             }
         }
     }
-}
-
-/// Dispatch a single command and return the (possibly streamed) events
-/// to send back. For `Prompt` this can be a long list — `TextDelta` +
-/// `ToolCall` + `ToolResult` + `Done`. For all others it's exactly one
-/// event.
-async fn dispatch(state: &Arc<HostState>, cmd: HostCommand) -> Vec<HostEvent> {
-    match cmd {
-        HostCommand::ListAgents => vec![HostEvent::Agents {
-            items: state.agents.clone(),
-        }],
-        HostCommand::ListTools => vec![HostEvent::Tools {
-            items: state.tools.clone(),
-        }],
-        HostCommand::Reset { agent_id } => {
-            state.histories.lock().await.remove(&agent_id);
-            vec![HostEvent::Done { reason: "reset".into() }]
-        }
-        HostCommand::Prompt { agent_id, text } => run_prompt(state, agent_id, text).await,
-        HostCommand::Shutdown => vec![HostEvent::Bye],
-    }
-}
-
-/// Run one full `Prompt` cycle against the configured backend and tool
-/// registry. Streams events in the order: `TextDelta` (if any) →
-/// `ToolCall` (per call) → `ToolResult` (per call) → `Done`.
-///
-/// History is updated so the next prompt for the same agent sees the
-/// (user, assistant, tool_result) tuples.
-async fn run_prompt(state: &Arc<HostState>, agent_id: String, text: String) -> Vec<HostEvent> {
-    let mut events: Vec<HostEvent> = Vec::new();
-
-    // Resolve a backend. We always use the *current default* so the user
-    // can swap implementations (mock vs real) without restarting the host.
-    let backend = match state.backends.current_default() {
-        Some(b) => b,
-        None => {
-            return vec![HostEvent::Error {
-                message: "no LLM backend registered".into(),
-            }];
-        }
-    };
-
-    // Fetch the per-agent history (cloning into a local Vec so we can
-    // mutate freely). We then push the user message into BOTH the local
-    // copy and the persisted map.
-    let mut history = {
-        let h = state.histories.lock().await;
-        h.get(&agent_id).cloned().unwrap_or_default()
-    };
-    history.push(Message {
-        role: "user".into(),
-        content: text,
-        tool_call_id: None,
-        name: None,
-    });
-
-    // Build the request once. The LlmRequest.tools field is JSON, so we
-    // pass an empty vec when no tools are registered.
-    let tools_json: Vec<serde_json::Value> = state
-        .tools
-        .iter()
-        .map(|t| {
-            serde_json::json!({
-                "name": t.name,
-                "description": t.description,
-            })
-        })
-        .collect();
-    let req = LlmRequest {
-        model: state.default_model.clone(),
-        messages: history.clone(),
-        tools: tools_json,
-    };
-
-    let resp = match backend.complete(req).await {
-        Ok(r) => r,
-        Err(e) => {
-            return vec![HostEvent::Error {
-                message: format!("backend error: {e}"),
-            }];
-        }
-    };
-
-    if !resp.content.is_empty() {
-        events.push(HostEvent::TextDelta {
-            content: resp.content.clone(),
-        });
-    }
-
-    // Walk the tool calls. For each one we look it up in the tool registry,
-    // invoke it, and emit the corresponding events.
-    let mut tool_results: Vec<(String, String, serde_json::Value)> = Vec::new();
-    for call in &resp.tool_calls {
-        let id = call.id.clone().unwrap_or_else(|| {
-            format!("call_{}", events.len())
-        });
-        events.push(HostEvent::ToolCall {
-            id: id.clone(),
-            name: call.name.clone(),
-            args: call.args.clone(),
-        });
-        match state.tool_registry.get(&call.name) {
-            Some(tool) => match tool.invoke_json(call.args.clone()) {
-                Ok(out) => {
-                    let content = serde_json::to_string(&out)
-                        .unwrap_or_else(|_| "<unprintable>".into());
-                    events.push(HostEvent::ToolResult {
-                        id: id.clone(),
-                        name: call.name.clone(),
-                        content: content.clone(),
-                    });
-                    tool_results.push((id, call.name.clone(), out));
-                }
-                Err(e) => {
-                    let msg = format!("tool error: {e}");
-                    events.push(HostEvent::ToolResult {
-                        id: id.clone(),
-                        name: call.name.clone(),
-                        content: msg.clone(),
-                    });
-                    tool_results.push((id, call.name.clone(), serde_json::Value::String(msg)));
-                }
-            },
-            None => {
-                let msg = format!("tool not found: {}", call.name);
-                events.push(HostEvent::ToolResult {
-                    id: id.clone(),
-                    name: call.name.clone(),
-                    content: msg.clone(),
-                });
-                tool_results.push((id, call.name.clone(), serde_json::Value::String(msg)));
-            }
-        }
-    }
-
-    // Persist the turn. For multi-turn tool loops the (assistant + tool
-    // result) pairs go into history so the next prompt sees them.
-    {
-        let mut h = state.histories.lock().await;
-        let last_user = history.last().map(|m| m.content.clone()).unwrap_or_default();
-        h.entry(agent_id.clone()).or_default().push(Message {
-            role: "user".into(),
-            content: last_user,
-            tool_call_id: None,
-            name: None,
-        });
-        if !resp.tool_calls.is_empty() {
-            h.entry(agent_id.clone()).or_default().push(Message {
-                role: "assistant".into(),
-                content: resp.content.clone(),
-                tool_call_id: None,
-                name: Some(
-                    resp.tool_calls
-                        .first()
-                        .map(|c| c.name.clone())
-                        .unwrap_or_default(),
-                ),
-            });
-            for (id, _name, out) in &tool_results {
-                let content = serde_json::to_string(out)
-                    .unwrap_or_else(|_| "<unprintable>".into());
-                h.entry(agent_id.clone()).or_default().push(Message {
-                    role: "tool".into(),
-                    content,
-                    tool_call_id: Some(id.clone()),
-                    name: None,
-                });
-            }
-        }
-    }
-
-    let reason = if resp.tool_calls.is_empty() {
-        "stop"
-    } else {
-        "tool_calls"
-    };
-    events.push(HostEvent::Done { reason: reason.into() });
-    events
 }
 
 #[cfg(test)]
@@ -633,7 +716,7 @@ mod tests {
         match ev {
             HostEvent::Tools { items } => {
                 assert_eq!(items.len(), 1);
-                assert_eq!(items[0].name, "echo");
+                assert_eq!(items[0].name == "echo", true);
             }
             other => panic!("expected Tools, got {other:?}"),
         }
