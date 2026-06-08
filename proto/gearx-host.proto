@@ -1,0 +1,43 @@
+syntax = "proto3";
+package gearx.host.v1;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/struct.proto";
+
+service EngineHost {
+  rpc ListAgents(google.protobuf.Empty) returns (ListAgentsResponse);
+  rpc ListTools(google.protobuf.Empty)  returns (ListToolsResponse);
+  rpc Prompt(PromptRequest)             returns (stream Event);
+  rpc Reset(ResetRequest)               returns (google.protobuf.Empty);
+  rpc Bye(ByeRequest)                   returns (google.protobuf.Empty);
+}
+
+message AgentSummary { string id = 1; string name = 2; string backstory = 3; }
+message ToolSummary  { string name = 1; string description = 2; string owner_agent = 3; }
+
+message PromptRequest { string agent_id = 1; string text = 2; }
+message ResetRequest  { string agent_id = 1; }
+message ByeRequest    {}
+
+message ListAgentsResponse { repeated AgentSummary items = 1; }
+message ListToolsResponse  { repeated ToolSummary  items = 1; }
+
+message Event {
+  message TextDelta  { string content = 1; }
+  message ToolCall   { string id = 1; string name = 2; google.protobuf.Struct args = 3; }
+  message ToolResult { string id = 1; string name = 2; string content = 3; }
+  message Done       { string reason = 1; }
+  message Error      { string message = 1; }
+  message Agents     { repeated AgentSummary items = 1; }
+  message Tools      { repeated ToolSummary  items = 1; }
+
+  oneof body {
+    TextDelta  text_delta  = 2;
+    ToolCall   tool_call   = 3;
+    ToolResult tool_result = 4;
+    Done       done        = 5;
+    Error      error       = 6;
+    Agents     agents      = 7;
+    Tools      tools       = 8;
+  }
+}
