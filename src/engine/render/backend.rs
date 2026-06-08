@@ -1,0 +1,152 @@
+use anyhow::Result;
+use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
+use tracing::info;
+use wgpu::{Adapter, Device, Instance, Queue, Surface, SurfaceConfiguration};
+use winit::window::Window;
+
+pub struct RenderBackend {
+    pub instance: Instance,
+    pub surface: Surface<'static>,
+    pub adapter: Adapter,
+    pub device: Device,
+    pub queue: Queue,
+    pub surface_config: SurfaceConfiguration,
+    pub size: (u32, u32),
+    pub adapter_name: String,
+}
+
+impl RenderBackend {
+    pub fn new(window: &Window, size: (u32, u32)) -> Result<Self> {
+        let instance = Instance::default();
+
+        let raw_handle = window.window_handle()?;
+        let display_handle = window.display_handle()?;
+
+        // SAFETY:
+        // - The raw window handle is obtained from a live winit::window::Window
+        // - The window outlives the surface
+        let surface = unsafe {
+            instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
+                raw_window_handle: *raw_handle.as_ref(),
+                raw_display_handle: *display_handle.as_ref(),
+            })?
+        };
+
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            compatible_surface: Some(&surface),
+            force_fallback_adapter: false,
+        }))
+        .ok_or_else(|| anyhow::anyhow!("No suitable GPU adapter found"))?;
+
+        let adapter_info = adapter.get_info();
+        info!(
+            target: "gearx::render",
+            "Selected GPU: {} ({:?})",
+            adapter_info.name,
+            adapter_info.backend
+        );
+
+        let (device, queue) = pollster::block_on(adapter.request_device(
+            &wgpu::DeviceDescriptor {
+                label: Some("GearX Device"),
+                required_features: wgpu::Features::empty(),
+                required_limits: wgpu::Limits::default(),
+                memory_hints: wgpu::MemoryHints::MemoryUsage,
+            },
+            None,
+        ))?;
+
+        let surface_caps = surface.get_capabilities(&adapter);
+        let surface_format = surface_caps
+            .formats
+            .iter()
+            .find(|f| f.is_srgb())
+            .copied()
+            .unwrap_or(surface_caps.formats[0]);
+
+        let present_mode = {
+            let caps = &surface_caps;
+            if caps.present_modes.contains(&wgpu::PresentMode::Fifo) {
+                wgpu::PresentMode::Fifo
+            } else if caps.present_modes.contains(&wgpu::PresentMode::Mailbox) {
+                wgpu::PresentMode::Mailbox
+            } else if caps.present_modes.contains(&wgpu::PresentMode::Immediate) {
+                wgpu::PresentMode::Immediate
+            } else {
+                wgpu::PresentMode::Fifo
+            }
+        };
+
+        let surface_config = SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            format: surface_format,
+            width: size.0,
+            height: size.1,
+            present_mode,
+            alpha_mode: wgpu::CompositeAlphaMode::Opaque,
+            view_formats: vec![],
+            desired_maximum_frame_latency: 1,
+        };
+        surface.configure(&device, &surface_config);
+
+        info!(
+            target: "gearx::render",
+            "Renderer initialized: {:?} (format: {:?}, {}x{})",
+            adapter_info.backend,
+            surface_format,
+            size.0,
+            size.1
+        );
+
+        Ok(Self {
+            instance,
+            surface,
+            adapter,
+            device,
+            queue,
+            surface_config,
+            size,
+            adapter_name: adapter_info.name.to_string(),
+        })
+    }
+
+    pub fn begin_frame(&self) -> Result<(wgpu::SurfaceTexture, wgpu::CommandEncoder, wgpu::TextureView)> {
+        let surface_texture = self.surface.get_current_texture()?;
+        let view = surface_texture.texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("Frame Encoder"),
+        });
+
+        Ok((surface_texture, encoder, view))
+    }
+
+    pub fn end_frame(&self, surface_texture: wgpu::SurfaceTexture, encoder: wgpu::CommandEncoder) {
+        let command_buffer = encoder.finish();
+        self.queue.submit(Some(command_buffer));
+        surface_texture.present();
+    }
+
+    pub fn resize(&mut self, new_size: (u32, u32)) {
+        if new_size.0 == 0 || new_size.1 == 0 {
+            tracing::warn!(target: "gearx::render", "Ignoring resize to zero dimensions");
+            return;
+        }
+
+        if new_size == self.size {
+            return;
+        }
+
+        self.size = new_size;
+        self.surface_config.width = new_size.0;
+        self.surface_config.height = new_size.1;
+        self.surface.configure(&self.device, &self.surface_config);
+
+        info!(
+            target: "gearx::render",
+            "Surface reconfigured: {}x{}",
+            new_size.0,
+            new_size.1
+        );
+    }
+}

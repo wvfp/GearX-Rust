@@ -1,0 +1,33 @@
+package gearx:module@0.1.0;
+
+interface manifest {
+    record tool-spec {
+        name: string,
+        description: string,
+        schema-json: string,
+    }
+    record module-manifest {
+        id: string,
+        version: string,
+        permissions: list<string>,
+        depends-on: list<string>,
+        tools: list<tool-spec>,
+    }
+    get: func() -> module-manifest;
+}
+
+interface lifecycle {
+    start: func();
+    stop:  func();
+}
+
+interface tool-invoke {
+    invoke: func(name: string, args: string) -> result<string, string>;
+}
+
+world module {
+    export manifest;
+    export lifecycle;
+    export tool-invoke;
+    import gearx:host/api@0.1.0;
+}

@@ -1,0 +1,13 @@
+{
+  "request": {
+    "model": "gpt-4o-mini",
+    "messages": [
+      { "role": "user", "content": "call echo" },
+      { "role": "assistant", "name": "echo" },
+      { "role": "tool", "tool_call_id": "call_x1", "content": "echo:hi" }
+    ]
+  },
+  "response_headers": { "content-type": "text/event-stream" },
+  "response_status": 200,
+  "response_body_sse": "data: {\"id\":\"cmpl-3\",\"object\":\"chat.completion.chunk\",\"model\":\"gpt-4o-mini\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"The tool said: \"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"cmpl-3\",\"object\":\"chat.completion.chunk\",\"model\":\"gpt-4o-mini\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hi\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"cmpl-3\",\"object\":\"chat.completion.chunk\",\"model\":\"gpt-4o-mini\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+}

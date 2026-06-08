@@ -1,0 +1,40 @@
+package gearx:host@0.1.0;
+
+interface log {
+    trace: func(msg: string);
+    info:  func(msg: string);
+    warn:  func(msg: string);
+    error: func(msg: string);
+}
+
+interface time {
+    now-millis: func() -> u64;
+}
+
+interface memory {
+    append: func(key: string, value: string) -> result<u64, string>;
+    get:    func(key: string) -> option<string>;
+    list:   func() -> list<string>;
+}
+
+interface tool {
+    invoke: func(name: string, args: string) -> result<string, string>;
+    list:   func() -> list<string>;
+}
+
+interface backend {
+    register: func(name: string) -> result<_, string>;
+}
+
+interface prompt {
+    register: func(name: string, template: string) -> result<_, string>;
+}
+
+world host {
+    import log;
+    import time;
+    import memory;
+    import tool;
+    import backend;
+    import prompt;
+}
