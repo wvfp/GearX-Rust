@@ -170,7 +170,7 @@ fn main() {
     let mut config = tonic_build::configure()
         .build_server(true)
         .build_client(true)
-        .disable_comments(["."])
+        .disable_comments(".")
         .bytes(["."]);
 
     if let Err(e) = config

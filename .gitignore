@@ -17,3 +17,8 @@ Thumbs.db
 
 # Test fixtures (large)
 tests/fixtures/cassettes/*.bin
+
+# Local protoc install (used by tonic-build when not on PATH)
+protoc-dist/
+protoc.zip
+protoc/
