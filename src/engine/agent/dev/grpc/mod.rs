@@ -8,7 +8,9 @@ pub mod client;
 pub mod error;
 pub mod server;
 
-use pb::*;
+mod pb {
+    tonic::include_proto!("gearx.host.v1");
+}
 
 // Re-exported proto types so callers don't have to know about
 // the `pb` module.
@@ -19,6 +21,6 @@ pub use pb::{
     ByeRequest, ToolSummary,
 };
 
-mod pb {
-    tonic::include_proto!("gearx_host_v1");
-}
+/// Re-export the inner `event` module so callers can pattern-match
+/// `Event.body` variants without accessing the private `pb` module.
+pub use pb::event;
