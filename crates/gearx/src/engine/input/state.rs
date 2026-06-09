@@ -1,6 +1,7 @@
 use bevy_ecs::prelude::Resource;
 
 use super::axis::Axis;
+use super::bridge::InputDelta;
 use super::button::{Button, GamepadButton, MouseButton};
 use winit::keyboard::KeyCode;
 
@@ -81,5 +82,67 @@ impl InputState {
             Axis::GamepadLeftTrigger => self.gamepad.left_trigger,
             Axis::GamepadRightTrigger => self.gamepad.right_trigger,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pressed_returns_true_when_held() {
+        let mut s = InputState::default();
+        s.apply(InputDelta::KeyPressed(KeyCode::KeyW));
+        assert!(s.pressed(Button::Key(KeyCode::KeyW)));
+    }
+
+    #[test]
+    fn pressed_returns_false_when_not_held() {
+        let s = InputState::default();
+        assert!(!s.pressed(Button::Key(KeyCode::KeyW)));
+    }
+
+    #[test]
+    fn just_pressed_is_true_for_one_frame() {
+        let mut s = InputState::default();
+        s.apply(InputDelta::KeyPressed(KeyCode::Space));
+        assert!(s.just_pressed(Button::Key(KeyCode::Space)));
+
+        s.begin_frame();
+        assert!(!s.just_pressed(Button::Key(KeyCode::Space)));
+        // 仍然 held
+        assert!(s.pressed(Button::Key(KeyCode::Space)));
+    }
+
+    #[test]
+    fn just_released_is_true_for_one_frame() {
+        let mut s = InputState::default();
+        s.apply(InputDelta::KeyPressed(KeyCode::KeyA));
+        s.apply(InputDelta::KeyReleased(KeyCode::KeyA));
+        assert!(s.just_released(Button::Key(KeyCode::KeyA)));
+
+        s.begin_frame();
+        assert!(!s.just_released(Button::Key(KeyCode::KeyA)));
+        assert!(!s.pressed(Button::Key(KeyCode::KeyA)));
+    }
+
+    #[test]
+    fn mouse_delta_resets_each_frame() {
+        let mut s = InputState::default();
+        s.apply(InputDelta::MouseDelta { dx: 10.0, dy: 5.0 });
+        assert_eq!(s.axis(Axis::MouseDeltaX), 10.0);
+        assert_eq!(s.axis(Axis::MouseDeltaY), 5.0);
+
+        s.begin_frame();
+        assert_eq!(s.axis(Axis::MouseDeltaX), 0.0);
+        assert_eq!(s.axis(Axis::MouseDeltaY), 0.0);
+    }
+
+    #[test]
+    fn mouse_position_does_not_reset() {
+        let mut s = InputState::default();
+        s.apply(InputDelta::MouseMoved { x: 100.0, y: 200.0 });
+        s.begin_frame();
+        assert_eq!(s.mouse.position, (100.0, 200.0));
     }
 }
