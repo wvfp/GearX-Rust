@@ -1,4 +1,6 @@
-use winit::event::WindowEvent;
+use winit::dpi::PhysicalPosition;
+use winit::event::{ElementState, MouseButton as WinitMB, MouseScrollDelta, WindowEvent};
+use winit::keyboard::PhysicalKey;
 
 use super::button::MouseButton as MB;
 use super::state::InputState;
@@ -25,8 +27,47 @@ pub enum InputDelta {
 }
 
 pub(crate) fn translate(event: &WindowEvent) -> Vec<InputDelta> {
-    let _ = event;
-    Vec::new()
+    let mut deltas = Vec::new();
+    match event {
+        WindowEvent::KeyboardInput { event, .. } => {
+            if let PhysicalKey::Code(code) = event.physical_key {
+                match event.state {
+                    ElementState::Pressed => deltas.push(InputDelta::KeyPressed(code)),
+                    ElementState::Released => deltas.push(InputDelta::KeyReleased(code)),
+                }
+            }
+        }
+        WindowEvent::CursorMoved { position, .. } => {
+            let PhysicalPosition { x, y } = position;
+            deltas.push(InputDelta::MouseMoved {
+                x: *x as f32,
+                y: *y as f32,
+            });
+        }
+        WindowEvent::MouseInput { state, button, .. } => {
+            let mb = match button {
+                WinitMB::Left => MB::Left,
+                WinitMB::Right => MB::Right,
+                WinitMB::Middle => MB::Middle,
+                WinitMB::Back => MB::Back,
+                WinitMB::Forward => MB::Forward,
+                _ => return deltas,
+            };
+            match state {
+                ElementState::Pressed => deltas.push(InputDelta::MouseButtonPressed(mb)),
+                ElementState::Released => deltas.push(InputDelta::MouseButtonReleased(mb)),
+            }
+        }
+        WindowEvent::MouseWheel { delta, .. } => {
+            let (dx, dy) = match delta {
+                MouseScrollDelta::LineDelta(x, y) => (*x, *y),
+                MouseScrollDelta::PixelDelta(p) => (p.x as f32, p.y as f32),
+            };
+            deltas.push(InputDelta::MouseScrolled { dx, dy });
+        }
+        _ => {}
+    }
+    deltas
 }
 
 impl InputState {
@@ -119,5 +160,61 @@ impl InputState {
         // delta 在每帧开头清零
         self.mouse.delta = (0.0, 0.0);
         self.mouse.scroll = (0.0, 0.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use winit::dpi::PhysicalPosition;
+    use winit::event::{ElementState, KeyEvent, MouseScrollDelta, TouchPhase, WindowEvent};
+    use winit::keyboard::{Key, KeyCode, KeyLocation, PhysicalKey, SmolStr};
+
+    #[test]
+    fn translate_keyboard_input_pressed() {
+        // KeyEvent has platform-private fields on Windows; zeroed is the
+        // only safe way to construct one in tests.
+        let key_event: winit::event::KeyEvent = unsafe { std::mem::zeroed() };
+        // overwrite the fields we care about via debug_assert that the
+        // rest of the struct stays zeroed (no side effects on translate)
+        let mut key_event = key_event;
+        key_event.physical_key = PhysicalKey::Code(KeyCode::KeyW);
+        key_event.state = ElementState::Pressed;
+
+        let event = WindowEvent::KeyboardInput {
+            device_id: unsafe { std::mem::zeroed() },
+            event: key_event,
+            is_synthetic: false,
+        };
+        let deltas = translate(&event);
+        assert_eq!(deltas.len(), 1);
+        match &deltas[0] {
+            InputDelta::KeyPressed(k) => assert_eq!(*k, KeyCode::KeyW),
+            _ => panic!("expected KeyPressed, got {:?}", deltas[0]),
+        }
+    }
+
+    #[test]
+    fn translate_mouse_wheel_pixel() {
+        let event = WindowEvent::MouseWheel {
+            device_id: unsafe { std::mem::zeroed() },
+            delta: MouseScrollDelta::PixelDelta(PhysicalPosition::new(3.0, 4.0)),
+            phase: TouchPhase::Moved,
+        };
+        let deltas = translate(&event);
+        assert_eq!(deltas.len(), 1);
+        match &deltas[0] {
+            InputDelta::MouseScrolled { dx, dy } => {
+                assert_eq!(*dx, 3.0);
+                assert_eq!(*dy, 4.0);
+            }
+            _ => panic!("expected MouseScrolled"),
+        }
+    }
+
+    #[test]
+    fn translate_unrelated_event_is_empty() {
+        let event = WindowEvent::CloseRequested;
+        assert!(translate(&event).is_empty());
     }
 }
