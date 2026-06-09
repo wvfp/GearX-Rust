@@ -102,6 +102,9 @@ wasmtime = { version = "27", optional = true, default-features = false, features
 wasm-encoder = { version = "0.218", optional = true }
 # Optional: Gamepad input (M1.1)
 gilrs = { version = "0.11", optional = true }
+# Plan M1.2: glTF asset loading
+gltf = "1"
+gltf-json = "1"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
