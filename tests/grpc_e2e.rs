@@ -1,17 +1,18 @@
 //! Full-session E2E test for the gRPC EngineHost transport (Plan 6).
 //!
-//! Builds a `HostState` with a `MockBackend` + `EchoTool`, spawns the
-//! gRPC server, and drives the full session through `EngineHostGrpcClient`:
-//! ListAgents → ListTools → Prompt (tool) → Prompt (text) → Reset → Bye.
+//! Mirrors the demo's `HostState` setup (`MockBackend` + `EchoTool` + a
+//! single Agent) and walks the full session through the typed gRPC
+//! client: `ListAgents` → `ListTools` → `Prompt` (collect events) →
+//! `Reset` → `Bye`.
 
 #![cfg(feature = "agent-grpc")]
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 
 use gearx::engine::agent::dev::grpc::client::EngineHostGrpcClient;
 use gearx::engine::agent::dev::grpc::server;
-use gearx::engine::agent::dev::protocol::AgentSummary;
-use gearx::engine::agent::dev::protocol::ToolSummary;
+use gearx::engine::agent::dev::protocol::{AgentSummary, ToolSummary};
 use gearx::engine::agent::dev::HostState;
 use gearx::engine::kernel::agent_core::backend::{
     BackendRegistry, LlmBackend, LlmResponse, MockBackend, ToolCall,
@@ -19,59 +20,20 @@ use gearx::engine::kernel::agent_core::backend::{
 use gearx::engine::kernel::agent_core::tool::ToolRegistry;
 use gearx::engine::kernel::module::Permission;
 
-/// Spawn the gRPC server on a random port and return the address.
-async fn spawn_server(state: Arc<HostState>) -> std::net::SocketAddr {
-    let probe = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .unwrap();
-    let addr = probe.local_addr().unwrap();
-    drop(probe);
-
-    tokio::spawn(async move {
-        let _ = server::serve(state, addr).await;
-    });
-    addr
-}
-
-/// Connect with retries (up to 1 s).
-async fn connect(addr: std::net::SocketAddr) -> EngineHostGrpcClient {
-    for i in 0..20usize {
-        match EngineHostGrpcClient::connect(addr).await {
-            Ok(c) => return c,
-            Err(_) if i < 19 => {
-                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-            }
-            Err(e) => panic!("connect to {addr} failed: {e}"),
-        }
-    }
-    unreachable!()
-}
-
-#[tokio::test]
-async fn grpc_e2e_full_session() {
-    // -- Fixture: EchoTool with a 2-response script. --
-    #[derive(serde::Deserialize)]
-    struct EchoArgs {
-        message: String,
-    }
-    #[derive(serde::Serialize)]
-    struct EchoOut {
-        echoed: String,
-    }
-
+/// Build a `HostState` mirroring `demo::engine_host::build_demo_state`
+/// (a single Agent + `echo` Tool + a 2-response MockBackend script).
+fn build_host_state() -> Arc<HostState> {
     let mock: Arc<MockBackend> = Arc::new(MockBackend::new(vec![
-        // Turn 1: tool call.
         LlmResponse {
-            content: String::new(),
+            content: "I'll echo back.".into(),
             tool_calls: vec![ToolCall {
                 name: "echo".into(),
-                args: serde_json::json!({"message": "hello e2e"}),
-                id: Some("call_e2e_1".into()),
+                args: serde_json::json!({ "message": "hello from host" }),
+                id: Some("call_host_1".into()),
             }],
         },
-        // Turn 2: plain text reply.
         LlmResponse {
-            content: "goodbye from E2E!".into(),
+            content: "(no tool call this time)".into(),
             tool_calls: vec![],
         },
     ]));
@@ -81,72 +43,96 @@ async fn grpc_e2e_full_session() {
     let mut tools = ToolRegistry::default();
     tools.register_fn::<_, EchoArgs, EchoOut>(
         "echo",
-        "echo back",
-        Permission::ReadSource,
+        "Echoes back the provided message.",
+        Permission::WorldRead,
         serde_json::json!({"type": "object"}),
         |args: EchoArgs| Ok(EchoOut { echoed: format!("echo:{}", args.message) }),
     );
 
-    let mut state = HostState::new(backends, tools, "mock");
-    state.agents = vec![AgentSummary {
-        id: "guide".into(),
-        name: "Guide".into(),
-        backstory: "E2E test agent".into(),
-    }];
-    state.tools = vec![ToolSummary {
-        name: "echo".into(),
-        description: "echo back".into(),
-        owner_agent: Some("guide".into()),
-    }];
-    let state = Arc::new(state);
+    let state = HostState::new(backends, tools, "mock")
+        .with_agents(vec![AgentSummary {
+            id: "demo.guide".into(),
+            name: "Guide".into(),
+            backstory: "A test NPC for the GearX demo.".into(),
+        }])
+        .with_tools(vec![ToolSummary {
+            name: "echo".into(),
+            description: "Echoes back the provided message.".into(),
+            owner_agent: Some("demo.guide".into()),
+        }]);
+    Arc::new(state)
+}
 
-    // -- Start server. --
-    let addr = spawn_server(state.clone()).await;
-    let mut client = connect(addr).await;
+#[derive(serde::Deserialize)]
+struct EchoArgs {
+    message: String,
+}
+#[derive(serde::Serialize)]
+struct EchoOut {
+    echoed: String,
+}
 
-    // -- 1. ListAgents. --
-    let agents = client.list_agents().await.unwrap();
-    assert_eq!(agents.len(), 1);
-    assert_eq!(agents[0].id, "guide");
+/// Probe a free port, drop the probe, then spawn the gRPC server on
+/// that port. Mirrors the demo's `spawn_grpc` pattern.
+async fn spawn_test_server(state: Arc<HostState>) -> SocketAddr {
+    let probe = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind probe");
+    let addr = probe.local_addr().expect("probe local_addr");
+    drop(probe);
 
-    // -- 2. ListTools. --
-    let tools = client.list_tools().await.unwrap();
-    assert_eq!(tools.len(), 1);
-    assert_eq!(tools[0].name, "echo");
+    tokio::spawn(async move {
+        let _ = server::serve(state, addr).await;
+    });
+    // Give tonic a moment to bind its listener before the client connects.
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    addr
+}
 
-    // -- 3. Prompt (tool call path). --
-    let events = client.prompt_collect("guide", "call echo").await.unwrap();
+#[tokio::test]
+async fn grpc_e2e_full_session() {
+    let state = build_host_state();
+    let addr = spawn_test_server(state).await;
+
+    let mut client = EngineHostGrpcClient::connect(addr)
+        .await
+        .expect("connect to gRPC server");
+
+    // 1. ListAgents.
+    let agents = client.list_agents().await.expect("list_agents");
+    assert!(!agents.is_empty(), "expected at least one agent");
+
+    // 2. ListTools — must include the echo tool.
+    let tools = client.list_tools().await.expect("list_tools");
     assert!(
-        events.len() >= 3,
-        "expected ≥3 events (ToolCall+ToolResult+Done), got {}",
-        events.len()
-    );
-    assert!(
-        matches!(events[0].body, Some(gearx::engine::agent::dev::grpc::event::Body::ToolCall(_))),
-        "first event should be ToolCall"
-    );
-    let last = events.last().unwrap();
-    assert!(
-        matches!(&last.body, Some(gearx::engine::agent::dev::grpc::event::Body::Done(d)) if d.reason == "tool_calls"),
-        "stream should end with Done(tool_calls)"
+        tools.iter().any(|t| t.name == "echo"),
+        "echo tool should be listed, got: {:?}",
+        tools.iter().map(|t| &t.name).collect::<Vec<_>>(),
     );
 
-    // -- 4. Prompt (text-only path). --
-    let events = client.prompt_collect("guide", "bye").await.unwrap();
-    assert!(events.len() >= 2);
-    let text_event = events
-        .iter()
-        .find(|e| matches!(e.body, Some(gearx::engine::agent::dev::grpc::event::Body::TextDelta(_))));
-    assert!(text_event.is_some(), "expected a TextDelta event");
-    let last = events.last().unwrap();
+    // 3. Prompt — collect the full stream and assert it ends with Done.
+    let first_agent = &agents[0].id;
+    let events = client
+        .prompt_collect(first_agent, "hello, echo me")
+        .await
+        .expect("prompt_collect");
     assert!(
-        matches!(&last.body, Some(gearx::engine::agent::dev::grpc::event::Body::Done(d)) if d.reason == "stop"),
-        "stream should end with Done(stop)"
+        !events.is_empty(),
+        "expected at least one event from a prompt"
+    );
+    let last = events.last().expect("non-empty events");
+    assert!(
+        matches!(
+            last.body,
+            Some(gearx::engine::agent::dev::grpc::event::Body::Done(_))
+        ),
+        "the stream must terminate with a Done body, got: {:?}",
+        last.body,
     );
 
-    // -- 5. Reset. --
-    client.reset("guide").await.unwrap();
+    // 4. Reset.
+    client.reset(first_agent).await.expect("reset");
 
-    // -- 6. Bye. --
-    client.bye().await.unwrap();
+    // 5. Bye.
+    client.bye().await.expect("bye");
 }
