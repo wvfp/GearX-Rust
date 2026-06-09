@@ -10,6 +10,7 @@ mod button;
 mod state;
 
 pub use axis::Axis;
+pub use bridge::InputDelta;
 pub use button::{Button, GamepadButton, MouseButton};
 pub use state::{GamepadState, InputState, KeyboardState, MouseState};
 

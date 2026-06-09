@@ -1,7 +1,6 @@
 use bevy_ecs::prelude::Resource;
 
 use super::axis::Axis;
-use super::bridge::InputDelta;
 use super::button::{Button, GamepadButton, MouseButton};
 use winit::keyboard::KeyCode;
 
@@ -88,6 +87,7 @@ impl InputState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::input::InputDelta;
 
     #[test]
     fn pressed_returns_true_when_held() {
