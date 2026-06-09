@@ -95,9 +95,40 @@ pub fn spawn() -> SocketAddr {
         })
         .expect("spawn engine-host thread");
 
-    // Suppress an unused-import warning when this module is built without
-    // other consumers of `Permission`.
     let _ = Permission::ReadSource;
+
+    addr
+}
+
+/// Spawn the gRPC EngineHost server on a dedicated thread + tokio runtime
+/// (same pattern as the TCP [`spawn`]), returning the bound address.
+#[cfg(feature = "agent-grpc")]
+pub fn spawn_grpc() -> SocketAddr {
+    let state = build_demo_state();
+    let addr = {
+        let probe = std::net::TcpListener::bind("127.0.0.1:0")
+            .expect("gRPC probe bind");
+        let addr = probe.local_addr().unwrap();
+        drop(probe);
+        addr
+    };
+
+    let state_for_thread = state.clone();
+    std::thread::Builder::new()
+        .name("engine-host-grpc".into())
+        .spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("engine-host-grpc runtime");
+            rt.block_on(async move {
+                let _ = gearx::engine::agent::dev::grpc::server::serve(
+                    state_for_thread, addr,
+                )
+                .await;
+            });
+        })
+        .expect("spawn engine-host-grpc thread");
 
     addr
 }

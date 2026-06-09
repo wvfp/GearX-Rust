@@ -10,3 +10,5 @@ pub mod client;
 pub mod app;
 #[cfg(feature = "agent-grpc")]
 pub mod grpc;
+
+pub use server::HostState;

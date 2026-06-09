@@ -78,6 +78,13 @@ impl DemoApp {
             println!("[engine-host] run `gearx-tui --connect {}` in another shell", addr);
         }
 
+        // Plan 6: spawn a gRPC EngineHost server alongside the TCP one.
+        #[cfg(feature = "agent-grpc")]
+        {
+            let grpc_addr = engine_host::spawn_grpc();
+            println!("[engine-host] gRPC listening on {}", grpc_addr);
+        }
+
         let mut engine = GearXEngine::new("GearX-Pro Demo", 1280, 720);
         engine.initialize()?;
 
