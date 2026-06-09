@@ -9,6 +9,8 @@ mod bridge;
 mod button;
 mod state;
 
+pub mod gamepad;
+
 pub use axis::Axis;
 pub use bridge::InputDelta;
 pub use button::{Button, GamepadButton, MouseButton};

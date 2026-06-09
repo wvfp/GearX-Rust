@@ -209,6 +209,13 @@ impl GearXEngine {
                             self.apply_pending_resize();
 
                             if !self.minimized {
+                                // Poll gamepad BEFORE begin_frame so the
+                                // latest gilrs events contribute to the
+                                // current frame's `just_pressed` set.
+                                crate::engine::input::gamepad::poll_gamepad(
+                                    &mut self.input_state.gamepad,
+                                );
+
                                 // Reset frame-edge state (just_*, mouse delta, scroll)
                                 // before systems query the new frame.
                                 self.input_state.begin_frame();

@@ -1,0 +1,144 @@
+[package]
+name = "gearx"
+version = "1.0.0"
+edition = "2021"
+description = "A modern modular game engine in Rust (workspace member crate)"
+
+[lib]
+name = "gearx"
+path = "src/lib.rs"
+
+[[bin]]
+name = "gearx-demo"
+path = "src/main.rs"
+
+[[bin]]
+name = "gearx-tui"
+path = "src/bin/gearx_tui/main.rs"
+required-features = ["agent-dev-tui"]
+
+[dependencies]
+# Workspace-shared deps
+serde = { workspace = true }
+serde_json = { workspace = true }
+ciborium = { workspace = true }
+smallvec = { workspace = true }
+semver = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+parking_lot = { workspace = true }
+anyhow = { workspace = true }
+
+# New workspace crate
+gearx-kernel-types = { path = "../gearx-kernel-types" }
+
+# Graphics
+wgpu = "23"
+winit = "0.30"
+raw-window-handle = "0.6"
+
+# Math
+glam = { version = "0.30", features = ["bytemuck", "serde"] }
+
+# ECS
+bevy_ecs = "0.15"
+
+# Texture loading
+image = "0.25"
+
+# Logging
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# GPU data safety
+bytemuck = { version = "1.21", features = ["derive"] }
+
+# Other data/serialisation
+ron = "0.8"
+
+# Hot-reload
+notify = "7"
+
+# Concurrency
+dashmap = "6"
+
+# Async utils
+pollster = "0.4"
+async-trait = { version = "0.1", optional = true }
+futures = "0.3"
+
+# Errors & buffers
+bytes = "1"
+
+# Kernel core deps (always-on)
+uuid = { version = "1", features = ["v4"] }
+dunce = "1"
+
+# Plan 2: real LLM HTTP transport
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json"], optional = true }
+eventsource-stream = { version = "0.2", optional = true }
+
+# Optional: GPU profiling
+wgpu-profiler = { version = "0.23", optional = true }
+# Optional: Audio engine
+kira = { version = "0.11", optional = true, features = ["cpal", "ogg"] }
+# Optional: Physics engine
+rapier2d = { version = "0.30", optional = true, features = ["serde-serialize"] }
+# Optional: Dev tooling
+clap = { version = "4", optional = true, features = ["derive"] }
+walkdir = { version = "2", optional = true }
+ignore = { version = "0.4", optional = true }
+# Optional: TUI
+ratatui = { version = "0.29", optional = true }
+crossterm = { version = "0.28", optional = true }
+# Optional: gRPC (Plan 6)
+tonic = { version = "0.12", optional = true }
+prost = { version = "0.13", optional = true }
+prost-types = { version = "0.13", optional = true }
+tokio-stream = { version = "0.1", optional = true }
+futures-core = { version = "0.3", optional = true }
+# Optional: WASM (Plan 5)
+wasmtime = { version = "27", optional = true, default-features = false, features = ["std", "runtime", "cranelift"] }
+wasm-encoder = { version = "0.218", optional = true }
+# Optional: Gamepad input (M1.1)
+gilrs = { version = "0.11", optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[build-dependencies]
+tonic-build = "0.12"
+
+[dev-dependencies]
+tokio = { workspace = true }
+tempfile = "3"
+# Plan 7 SDK e2e: use the in-tree SDK lib to inject the manifest.
+# The `gearx-sdk` CLI binary is invoked via `cargo run -p gearx-sdk-cli`
+# (Cargo requires lib targets for dev-deps, so the bin-only crate
+# cannot be added here directly).
+gearx-sdk = { path = "../gearx-sdk" }
+
+[features]
+default = []
+profiler = ["dep:wgpu-profiler"]
+audio = ["dep:kira"]
+physics = ["dep:rapier2d"]
+# M1.1: enable gamepad polling via gilrs (off by default)
+input-gamepad = ["dep:gilrs"]
+# agent-module: enables async-trait (needed by engine::kernel::agent_core::backend) and
+# the rest of the agent kernel. Pure-data types (ModuleId, SemVer, Permission, ...) are
+# always available via `gearx-kernel-types` regardless of this feature.
+agent-module    = ["dep:async-trait"]
+agent-runtime   = ["agent-module"]
+agent-grpc      = ["dep:tonic", "dep:prost", "dep:prost-types", "dep:tokio-stream", "dep:futures-core", "agent-dev"]
+agent-dev       = ["agent-module", "dep:clap", "dep:walkdir", "dep:ignore"]
+agent-dev-tui   = ["agent-dev", "dep:ratatui", "dep:crossterm"]
+agent-wasm      = ["agent-module", "dep:wasmtime", "dep:wasm-encoder"]
+agent-openai    = ["agent-module", "dep:reqwest", "dep:eventsource-stream"]
+agent-anthropic = ["agent-module", "agent-openai"]
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = 3
+strip = true
