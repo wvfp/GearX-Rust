@@ -104,7 +104,8 @@ wasm-encoder = { version = "0.218", optional = true }
 gilrs = { version = "0.11", optional = true }
 # Plan M1.2: glTF asset loading
 gltf = "1"
-gltf-json = "1"
+# gltf-json not used directly (we hand-craft JSON in test fixtures)
+# gltf-json = "1"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
