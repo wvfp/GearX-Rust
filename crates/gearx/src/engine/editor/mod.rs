@@ -3,4 +3,5 @@
 //! Hosts the `EditorApp` state machine and editor chrome modules.
 //! Gated behind the `editor` feature (enabled by default).
 
+pub mod app;
 pub mod mode;
