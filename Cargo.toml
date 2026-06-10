@@ -1,136 +1,43 @@
-[package]
-name = "gearx-pro"
-version = "1.0.0"
+[workspace]
+resolver = "2"
+members = [
+    "crates/gearx",
+    "crates/gearx-kernel-types",
+    "crates/gearx-sdk-macros",
+    "crates/gearx-sdk",
+    "crates/gearx-sdk-cli",
+    "examples/asteroids",
+    "examples/sprite-demo",
+]
+exclude = ["examples/greeter_wasm"]
+
+[workspace.package]
+version = "0.1.0"
 edition = "2021"
-description = "A modern modular game engine in Rust — successor to GearX-Pro C++ engine"
+rust-version = "1.75"
+license = "MIT"
 
-[lib]
-name = "gearx"
-path = "src/lib.rs"
-
-[[bin]]
-name = "gearx-demo"
-path = "src/main.rs"
-
-[[bin]]
-name = "gearx-tui"
-path = "src/bin/gearx_tui/main.rs"
-required-features = ["agent-dev-tui"]
-
-[dependencies]
-# Graphics
-wgpu = "23"
-winit = "0.30"
-raw-window-handle = "0.6"
-
-# Math
-glam = { version = "0.30", features = ["bytemuck", "serde"] }
-
-# ECS
-bevy_ecs = "0.15"
-
-# Texture loading
-image = "0.25"
-
-# Logging
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-
-# GPU data safety
-bytemuck = { version = "1.21", features = ["derive"] }
-
-# Serialization
+[workspace.dependencies]
+# Shared data-crate deps
+thiserror = "2"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1"
-ron = "0.8"
+ciborium = "0.2"
+smallvec = { version = "1", features = ["serde"] }
+semver = { version = "1", features = ["serde"] }
+toml = "0.8"
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }
+clap = { version = "4", features = ["derive"] }
 
-# Hot-reload
-notify = "7"
-
-# Concurrency
-parking_lot = "0.12"
-dashmap = "6"
-
-# Async utils
-pollster = "0.4"
+# Engine deps (mirrored from old root; kept as shared so upgrade is central)
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "net", "io-util", "macros", "sync", "time"] }
-async-trait = { version = "0.1", optional = true }
-futures = "0.3"
-
-# Error handling
+tracing = "0.1"
+parking_lot = "0.12"
 anyhow = "1.0"
-thiserror = "2"
-bytes = "1"
 
-# Agent kernel core deps (NEW, optional, gated by agent-module)
-semver = { version = "1", optional = true, features = ["serde"] }
-smallvec = { version = "1", optional = true, features = ["serde"] }
-uuid = { version = "1", optional = true, features = ["v4", "serde"] }
-dunce = "1"
-
-# Plan 2: real LLM HTTP transport
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json"], optional = true }
-eventsource-stream = { version = "0.2", optional = true }
-
-# Optional: GPU profiling
-wgpu-profiler = { version = "0.23", optional = true }
-# Optional: Audio engine
-kira = { version = "0.11", optional = true, features = ["cpal", "ogg"] }
-# Optional: Physics engine
-rapier2d = { version = "0.30", optional = true, features = ["serde-serialize"] }
-# Optional: Dev tooling (Plan 5+)
-clap = { version = "4", optional = true, features = ["derive"] }
-walkdir = { version = "2", optional = true }
-ignore = { version = "0.4", optional = true }
-# Optional: TUI (Plan 6)
-ratatui = { version = "0.29", optional = true }
-crossterm = { version = "0.28", optional = true }
-# Optional: gRPC (Plan 7)
-tonic = { version = "0.12", optional = true }
-prost = { version = "0.13", optional = true }
-prost-types = { version = "0.13", optional = true }
-tokio-stream = { version = "0.1", optional = true }
-futures-core = { version = "0.3", optional = true }
-# Optional: WASM (Plan 5)
-wasmtime = { version = "27", optional = true, default-features = false, features = ["std", "runtime", "cranelift"] }
-wasm-encoder = { version = "0.218", optional = true }
-ciborium = { version = "0.2", optional = true }
-
-[target.'cfg(unix)'.dependencies]
-libc = "0.2"
-
-[build-dependencies]
-tonic-build = "0.12"
-
-[dev-dependencies]
-tokio = { version = "1", features = ["full"] }
-tempfile = "3"
-
-[features]
-default = []
-profiler = ["dep:wgpu-profiler"]
-audio = ["dep:kira"]
-physics = ["dep:rapier2d"]
-# Kernel: Module trait / HostEnv / ModuleRegistry (Plan 0)
-agent-module    = ["dep:semver", "dep:smallvec", "dep:uuid", "dep:async-trait"]
-# Agent runtime (Plan 1+, not used here)
-agent-runtime   = ["agent-module"]
-# gRPC transport (Plan 7)
-agent-grpc      = ["dep:tonic", "dep:prost", "dep:prost-types", "dep:tokio-stream", "dep:futures-core", "agent-dev"]
-# Dev host (Plan 5+)
-agent-dev       = ["agent-module",
-                   "dep:clap",
-                   "dep:walkdir", "dep:ignore"]
-# TUI (Plan 6)
-agent-dev-tui   = ["agent-dev", "dep:ratatui", "dep:crossterm"]
-# WASM module loader (Plan 5)
-agent-wasm      = ["agent-module", "dep:wasmtime", "dep:wasm-encoder", "dep:ciborium"]
-# Real LLM HTTP backend (Plan 2)
-agent-openai    = ["agent-module", "dep:reqwest", "dep:eventsource-stream"]
-# Real LLM HTTP backend (Plan 3 — Anthropic)
-# Reuses reqwest + the Transport trait from openai_backend.
-agent-anthropic = ["agent-module", "agent-openai"]
-
+# Release profile applied to every workspace member.
 [profile.release]
 lto = true
 codegen-units = 1

@@ -1,0 +1,18 @@
+[package]
+name = "gearx-kernel-types"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Pure-data schema types shared by the gearx engine and the gearx author SDK."
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+ciborium = { workspace = true }
+smallvec = { workspace = true }
+semver = { workspace = true }
+thiserror = { workspace = true }
+
+[lib]
+path = "src/lib.rs"

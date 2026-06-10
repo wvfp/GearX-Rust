@@ -4,6 +4,7 @@ pub mod input;
 pub mod window;
 pub mod math;
 pub mod ecs;
+pub mod scene;
 pub mod camera;
 pub mod resource;
 pub mod render;

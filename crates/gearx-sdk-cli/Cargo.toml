@@ -1,0 +1,17 @@
+[package]
+name = "gearx-sdk-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "CLI for authoring gearx WASM modules (init / build / validate / install)."
+
+[[bin]]
+name = "gearx-sdk"
+path = "src/main.rs"
+
+[dependencies]
+gearx-kernel-types = { path = "../gearx-kernel-types" }
+gearx-sdk = { path = "../gearx-sdk" }
+clap = { workspace = true }
+thiserror = { workspace = true }

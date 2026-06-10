@@ -4,12 +4,6 @@ use gearx::engine::math;
 use gearx::engine::render::{BindGroupBuilder, DepthTexture, PipelineBuilder, Texture};
 use wgpu::util::DeviceExt;
 
-/// Path to a sample glb used by the demo. The fixture is checked in
-/// at `assets/models/triangle.glb`. For v0.1 we skip the asset and
-/// keep the hardcoded triangle if the file doesn't exist. Real glb
-/// integration happens in M1.4 Asteroids demo.
-pub const SAMPLE_GLB_PATH: &str = "assets/models/triangle.glb";
-
 #[repr(C)]
 #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 struct Vertex {

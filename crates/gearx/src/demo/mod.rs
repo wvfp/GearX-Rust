@@ -22,7 +22,6 @@ mod real_agent_loop;
 mod engine_host;
 
 use gearx::engine::core::GearXEngine;
-use gearx::engine::demo::asteroids;
 use gearx::engine::ecs::rotation_system;
 
 use scene::{setup_scene, render_frame, SceneResources};
@@ -97,27 +96,10 @@ impl DemoApp {
                 tracing::info!(target: "gearx::demo", "Hot-reload triggered for: {}", path);
             });
 
-        // M1.4: Asteroids demo (additive — runs after the basic triangle).
-        // For v0.1 we just print a "demo ready" line; the actual frame
-        // callback below uses the basic scene. The asteroids world
-        // construction can be exercised by `cargo test --test asteroids_e2e`.
-        {
-            let (world, schedule, _render) = asteroids::setup_demo(&mut engine)?;
-            // We don't merge `world` into `engine.world` (cross-world entity
-            // transfer is non-trivial in bevy_ecs) and we don't add
-            // `schedule` to `engine.schedule` — the existing `rotation_system`
-            // is the only system wired into the demo's frame loop. The
-            // asteroids schedule and render path are exercised by the
-            // `asteroids_e2e` tests and by future "real" frame-loop work.
-            for entity_ref in world.iter_entities() {
-                let _ = entity_ref.id();
-            }
-            drop(schedule);
-            println!(
-                "[asteroids-demo] spawned {} entities",
-                world.iter_entities().count()
-            );
-        }
+        // M1.4 (asteroids) has been moved out of the engine crate into
+        // `examples/asteroids/`. The basic triangle scene below remains
+        // the default visual for the `gearx-demo` binary; the dedicated
+        // asteroids demo is run via `cargo run -p asteroids`.
 
         let backend = engine.render_backend();
         self.scene = Some(setup_scene(backend)?);

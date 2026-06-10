@@ -162,6 +162,13 @@ impl GearXEngine {
 
         let event_loop = self.event_loop.take().expect("Event loop already consumed");
 
+        // TODO(v0.2): migrate to `EventLoop::run_app` + a struct
+        // implementing `ApplicationHandler<()>` to clear the winit 0.31
+        // deprecation. The current `run` closure is the only ergonomic
+        // path on winit 0.30; the migration needs to move input-bridge
+        // wiring, frame timing, and the user `frame_callback` into
+        // trait methods, which is a focused but non-trivial refactor.
+        #[allow(deprecated)]
         event_loop.run(|event, elwt| {
             use winit::event::Event;
 

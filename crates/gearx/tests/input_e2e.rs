@@ -6,7 +6,7 @@
 //! systems use).
 
 use bevy_ecs::prelude::*;
-use gearx::engine::input::{Axis, Button, InputDelta, InputState};
+use gearx::engine::input::{Button, InputDelta, InputState};
 use winit::keyboard::KeyCode;
 
 #[test]

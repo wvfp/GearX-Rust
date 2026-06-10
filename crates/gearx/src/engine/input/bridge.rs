@@ -167,8 +167,8 @@ impl InputState {
 mod tests {
     use super::*;
     use winit::dpi::PhysicalPosition;
-    use winit::event::{ElementState, KeyEvent, MouseScrollDelta, TouchPhase, WindowEvent};
-    use winit::keyboard::{Key, KeyCode, KeyLocation, PhysicalKey, SmolStr};
+    use winit::event::{ElementState, MouseScrollDelta, TouchPhase, WindowEvent};
+    use winit::keyboard::{KeyCode, PhysicalKey};
 
     #[test]
     fn translate_keyboard_input_pressed() {

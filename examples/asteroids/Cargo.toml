@@ -1,0 +1,34 @@
+[package]
+name = "asteroids"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Asteroids demo: player + 24 spinning / wrapping asteroids, GPU-rendered."
+
+[lib]
+name = "asteroids"
+path = "src/lib.rs"
+
+[[bin]]
+name = "asteroids-demo"
+path = "src/main.rs"
+
+[dependencies]
+# Engine (path dependency so this is always built against the in-tree gearx).
+gearx = { path = "../../crates/gearx" }
+
+# Reused deps
+bevy_ecs = "0.15"
+glam = { version = "0.30", features = ["bytemuck"] }
+wgpu = "23"
+bytemuck = { version = "1.21", features = ["derive"] }
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+rand = "0.8"
+winit = "0.30"
+
+[dev-dependencies]
+tempfile = "3"

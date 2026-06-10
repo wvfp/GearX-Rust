@@ -7,6 +7,8 @@ Cargo.lock.bak
 .idea/
 *.swp
 *~
+.omo/
+_tmp_replace.py
 
 # OS
 .DS_Store
@@ -17,8 +19,13 @@ Thumbs.db
 
 # Test fixtures (large)
 tests/fixtures/cassettes/*.bin
+crates/gearx/tests/fixtures/cassettes/*.bin
 
 # Local protoc install (used by tonic-build when not on PATH)
 protoc-dist/
 protoc.zip
 protoc/
+
+# Build / generated
+build/
+out/

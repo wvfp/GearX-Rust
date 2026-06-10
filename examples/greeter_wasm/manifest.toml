@@ -1,0 +1,9 @@
+id = "acme/greeter"
+version = "0.1.0"
+description = "Greets a user by name"
+
+permissions = ["WorldRead"]
+
+[[tools]]
+name = "greet"
+description = "Returns a greeting for the given name"

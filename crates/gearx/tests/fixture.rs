@@ -24,9 +24,9 @@ pub fn build_triangle_glb() -> Vec<u8> {
     //   pad          |   8   |  96   (so indices start at 104 = 4-aligned)
     //   indices u16  |   6   | 104
     //   pad          |   2   | 110
-    //   image 4x4 RGBA8 | 64 | 112
-    //   total        |  176  |
-    let mut bin = Vec::with_capacity(176);
+    //   image PNG    |  ?    | 112
+    //   total        |  ?    |
+    let mut bin = Vec::with_capacity(256);
     let positions: [[f32; 3]; 3] = [
         [-0.5, -0.5, 0.0],
         [0.5, -0.5, 0.0],
@@ -55,18 +55,28 @@ pub fn build_triangle_glb() -> Vec<u8> {
         bin.extend_from_slice(&i.to_le_bytes());
     }
     bin.extend_from_slice(&[0u8; 2]); // 110..112 pad
-                                      // 4x4 red RGBA image
-    for _ in 0..16 {
-        bin.extend_from_slice(&[255u8, 0, 0, 255]);
+
+    // 4x4 red RGBA → real PNG via image crate
+    let mut img = image::RgbaImage::new(4, 4);
+    for p in img.pixels_mut() {
+        *p = image::Rgba([255, 0, 0, 255]);
     }
-    assert_eq!(bin.len(), 176, "bin len {}", bin.len());
+    let mut png_buf: Vec<u8> = Vec::new();
+    {
+        use image::ImageEncoder;
+        let encoder = image::codecs::png::PngEncoder::new(&mut png_buf);
+        encoder
+            .write_image(img.as_raw(), img.width(), img.height(), image::ExtendedColorType::Rgba8)
+            .expect("encode png");
+    }
+    let png_offset_in_bin = bin.len() as u64;
+    let png_length = png_buf.len() as u64;
+    // pad PNG to 4-byte alignment
+    let png_pad = ((4 - (png_buf.len() % 4)) % 4) as u64;
+    bin.extend_from_slice(&png_buf);
+    bin.extend(std::iter::repeat(0u8).take(png_pad as usize));
 
     // ====== JSON chunk ======
-    // The "uri" field is required for Buffer (even though it's empty
-    // for glb — the spec says "" or absent is OK for glb, but the gltf
-    // crate complains if it's None in some versions, so we include
-    // both uri=null and byte_length for the buffer; for the image we
-    // use bufferView+mimeType instead of uri=data:).
     let json_value = json!({
         "asset": { "version": "2.0", "generator": "gearx-test-fixture" },
         "buffers": [
@@ -77,7 +87,7 @@ pub fn build_triangle_glb() -> Vec<u8> {
             { "buffer": 0, "byteOffset": 36,  "byteLength": 36, "byteStride": 12, "target": 34962 },
             { "buffer": 0, "byteOffset": 72,  "byteLength": 24, "byteStride": 8,  "target": 34962 },
             { "buffer": 0, "byteOffset": 104, "byteLength": 6,                  "target": 34963 },
-            { "buffer": 0, "byteOffset": 112, "byteLength": 64 }
+            { "buffer": 0, "byteOffset": png_offset_in_bin, "byteLength": png_length }
         ],
         "accessors": [
             { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [-0.5, -0.5, 0.0], "max": [0.5, 0.5, 0.5] },

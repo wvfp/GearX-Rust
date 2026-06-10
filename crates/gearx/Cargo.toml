@@ -1,7 +1,9 @@
 [package]
 name = "gearx"
-version = "1.0.0"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
 description = "A modern modular game engine in Rust (workspace member crate)"
 
 [lib]
@@ -43,6 +45,9 @@ glam = { version = "0.30", features = ["bytemuck", "serde"] }
 
 # ECS
 bevy_ecs = "0.15"
+
+# Procedural randomness (Asteroids demo)
+rand = "0.8"
 
 # Texture loading
 image = "0.25"
@@ -140,9 +145,3 @@ agent-dev-tui   = ["agent-dev", "dep:ratatui", "dep:crossterm"]
 agent-wasm      = ["agent-module", "dep:wasmtime", "dep:wasm-encoder"]
 agent-openai    = ["agent-module", "dep:reqwest", "dep:eventsource-stream"]
 agent-anthropic = ["agent-module", "agent-openai"]
-
-[profile.release]
-lto = true
-codegen-units = 1
-opt-level = 3
-strip = true
