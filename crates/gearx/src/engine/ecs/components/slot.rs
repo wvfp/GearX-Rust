@@ -101,8 +101,8 @@ mod tests {
     #[test]
     fn equip_returns_previous_occupant() {
         let mut eq = EquipmentComponent::new();
-        let placeholder = Entity::from_raw(1);
-        let replacement = Entity::from_raw(2);
+        let placeholder = Entity::from_raw_u32(1).unwrap();
+        let replacement = Entity::from_raw_u32(2).unwrap();
         assert_eq!(eq.equip(EquipSlot::MainHand, placeholder), None);
         assert_eq!(
             eq.equip(EquipSlot::MainHand, replacement),
@@ -114,7 +114,7 @@ mod tests {
     #[test]
     fn unequip_clears_slot() {
         let mut eq = EquipmentComponent::new();
-        let item = Entity::from_raw(7);
+        let item = Entity::from_raw_u32(7).unwrap();
         eq.equip(EquipSlot::Head, item);
         assert_eq!(eq.unequip(EquipSlot::Head), Some(item));
         assert!(!eq.is_equipped(EquipSlot::Head));
@@ -125,8 +125,8 @@ mod tests {
     #[test]
     fn multiple_slots_track_independently() {
         let mut eq = EquipmentComponent::new();
-        let sword = Entity::from_raw(10);
-        let helm = Entity::from_raw(11);
+        let sword = Entity::from_raw_u32(10).unwrap();
+        let helm = Entity::from_raw_u32(11).unwrap();
         eq.equip(EquipSlot::MainHand, sword);
         eq.equip(EquipSlot::Head, helm);
         assert_eq!(eq.get(EquipSlot::MainHand), Some(sword));

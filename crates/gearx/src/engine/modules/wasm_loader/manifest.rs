@@ -100,9 +100,9 @@ pub fn wrap_custom_section(name: &str, body: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Parse a custom section body. `bytes` is the section body â€?the
+/// Parse a custom section body. `bytes` is the section body (the
 /// wasm-level `<id:1> <size:leb128>` prefix must already have been
-/// consumed by the caller. Returns `(name, body, rest)`.
+/// consumed by the caller). Returns `(name, body, rest)`.
 pub fn parse_custom_section_body(bytes: &[u8]) -> Result<(&str, Vec<u8>, &[u8]), WasmLoadError> {
     let mut p = 0;
     let (name_len, n) = read_leb128(&bytes[p..])

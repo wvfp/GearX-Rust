@@ -59,6 +59,7 @@ pub struct StateMachine<S> {
 impl<S: Component> Component for StateMachine<S> {
     const STORAGE_TYPE: bevy_ecs::component::StorageType =
         bevy_ecs::component::StorageType::Table;
+    type Mutability = bevy_ecs::component::Mutable;
 }
 
 impl<S: Clone + PartialEq> StateMachine<S> {

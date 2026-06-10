@@ -71,7 +71,7 @@ pub fn run(n_cycles: u32) -> AgentLoopReport {
         .with_event_cooldown(std::time::Duration::from_millis(20))
         .on(EventKind::PlayerSpoken));
 
-    world.spawn(bundle);
+    world.spawn(bundle.into_components());
 
     let mut invocations: u32 = 0;
     let mut turns: u32 = 0;

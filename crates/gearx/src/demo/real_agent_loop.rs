@@ -28,7 +28,7 @@ pub fn run_if_configured(n_cycles: u32) -> Option<AgentLoopReport> {
 
     let mut world = World::new();
     let mut schedule = Schedule::default();
-    world.spawn(build_demo_bundle());
+    world.spawn(build_demo_bundle().into_components());
 
     let mut invocations: u32 = 0;
     let model = std::env::var("OPENAI_MODEL").unwrap_or_else(|_| "gpt-4o-mini".into());

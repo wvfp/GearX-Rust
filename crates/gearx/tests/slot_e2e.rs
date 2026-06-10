@@ -40,7 +40,7 @@ fn equip_and_unequip_round_trip() {
         .entity_mut(hero)
         .get_mut::<EquipmentComponent>()
         .unwrap()
-        .equip(EquipSlot::MainHand, Entity::from_raw(99));
+        .equip(EquipSlot::MainHand, Entity::from_raw_u32(99).unwrap());
     assert_eq!(prev, Some(sword));
     assert!(world
         .entity(hero)

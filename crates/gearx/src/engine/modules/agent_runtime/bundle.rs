@@ -20,13 +20,30 @@ pub struct MemoryHandle {
     pub store: Option<Arc<MemoryStore>>,
 }
 
-#[derive(Bundle, Debug, Clone)]
+#[derive(Debug, Clone)]
 pub struct AgentBundle {
     pub id: AgentId,
     pub persona: Persona,
     pub state: AgentState,
     pub trigger: DecisionTrigger,
     pub memory_link: MemoryHandle,
+}
+
+impl AgentBundle {
+    /// Convert this bundle into a tuple of components suitable for
+    /// `World::spawn(...)`. Needed because `#[derive(Bundle)]` was removed
+    /// in bevy 0.16+ — tuples are the canonical bundle form now.
+    pub fn into_components(
+        self,
+    ) -> (AgentId, Persona, AgentState, DecisionTrigger, MemoryHandle) {
+        (
+            self.id,
+            self.persona,
+            self.state,
+            self.trigger,
+            self.memory_link,
+        )
+    }
 }
 
 impl Default for AgentBundle {
