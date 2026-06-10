@@ -11,11 +11,11 @@ fn main() {
         return;
     }
 
-    let config = tonic_build::configure()
+    let config = tonic_prost_build::configure()
         .build_server(true)
         .build_client(true)
-        .disable_comments(".")
-        .bytes(["."]);
+        .disable_comments(["."])
+        .bytes(".");
 
     if let Err(e) = config
         .compile_protos(&["proto/gearx-host.proto"], &["proto"])
