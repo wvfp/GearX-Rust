@@ -93,7 +93,14 @@ mod tests {
         assert_eq!(chunk.tiles.len(), (CHUNK_SIZE * CHUNK_SIZE) as usize);
         assert_eq!(chunk.tiles[0].id, 0); // (0, 0)
         assert_eq!(chunk.tiles[1].id, 1); // (1, 0)
-        assert_eq!(chunk.tiles[CHUNK_SIZE as usize].id, CHUNK_SIZE); // (0, 1)
+        // (0, 1) is index CHUNK_SIZE. The layer is 20-wide, so the id
+        // formula `y*20 + x` gives 1*20 + 0 = 20 (NOT CHUNK_SIZE).
+        assert_eq!(chunk.tiles[CHUNK_SIZE as usize].id, 20);
+        // (1, 1) is index CHUNK_SIZE + 1; id = 1*20 + 1 = 21.
+        assert_eq!(chunk.tiles[CHUNK_SIZE as usize + 1].id, 21);
+        // Last tile (15, 15); id = 15*20 + 15 = 315.
+        let last = CHUNK_SIZE as usize * CHUNK_SIZE as usize - 1;
+        assert_eq!(chunk.tiles[last].id, 315);
     }
 
     #[test]
