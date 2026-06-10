@@ -31,9 +31,9 @@ pub struct WasmModuleManifest {
     pub id: ModuleId,
     pub version: SemVer,
     #[serde(default)] pub description: String,
-    #[serde(default)] pub permissions: SmallVec<[Permission; 4]>,
-    #[serde(rename = "depends_on", default)] pub depends_on: SmallVec<[Dep; 4]>,
-    #[serde(default)] pub tools: SmallVec<[ToolSpec; 4]>,
+    #[serde(default)] pub permissions: SmallVec<Permission, 4>,
+    #[serde(rename = "depends_on", default)] pub depends_on: SmallVec<Dep, 4>,
+    #[serde(default)] pub tools: SmallVec<ToolSpec, 4>,
 }
 
 #[derive(Debug, thiserror::Error)]
