@@ -276,7 +276,7 @@ dependencies = [
  "bevy_ecs",
  "bytemuck",
  "gearx",
- "glam 0.30.10",
+ "glam 0.33.1",
  "rand 0.8.6",
  "tempfile",
  "tracing",
@@ -1856,7 +1856,7 @@ dependencies = [
  "gearx-kernel-types",
  "gearx-sdk",
  "gilrs",
- "glam 0.30.10",
+ "glam 0.33.1",
  "gltf",
  "ignore",
  "image",
@@ -2197,10 +2197,8 @@ version = "0.30.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "19fc433e8437a212d1b6f1e68c7824af3aed907da60afa994e7f542d18d12aa9"
 dependencies = [
- "bytemuck",
  "libm",
  "mint",
- "serde_core",
 ]
 
 [[package]]
@@ -2219,6 +2217,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f70749695b063ecbf6b62949ccccde2e733ec3ecbbd71d467dca4e5c6c97cca0"
 dependencies = [
  "libm",
+]
+
+[[package]]
+name = "glam"
+version = "0.33.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "898f5a568a84989b6c0f8caa50a93074b97dbdc58fc6d9543157bb4562758933"
+dependencies = [
+ "bytemuck",
+ "serde_core",
 ]
 
 [[package]]
@@ -5338,7 +5346,7 @@ dependencies = [
  "bevy_ecs",
  "bytemuck",
  "gearx",
- "glam 0.30.10",
+ "glam 0.33.1",
  "tracing",
  "tracing-subscriber",
  "wgpu 23.0.1",

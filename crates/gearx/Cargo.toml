@@ -42,7 +42,7 @@ winit = "0.30"
 raw-window-handle = "0.6"
 
 # Math
-glam = { version = "0.30", features = ["bytemuck", "serde"] }
+glam = { version = "0.33.1", features = ["bytemuck", "serde"] }
 
 # ECS
 bevy_ecs = "0.15"
