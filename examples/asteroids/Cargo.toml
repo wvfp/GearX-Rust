@@ -27,7 +27,7 @@ bytemuck = { version = "1.21", features = ["derive"] }
 anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-rand = "0.8"
+rand = "0.10"
 winit = "0.31.0-beta.2"
 
 [dev-dependencies]

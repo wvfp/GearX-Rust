@@ -2,7 +2,7 @@
 
 use bevy_ecs::prelude::*;
 use glam::{Quat, Vec3};
-use rand::{rngs::StdRng, Rng, SeedableRng};
+use rand::{rngs::StdRng, RngExt, SeedableRng};
 
 use gearx::engine::ecs::{
     AabbComponent, AccelerationComponent, FrameTime, LifetimeComponent, MeshComponent,
@@ -77,17 +77,17 @@ fn spawn_player(world: &mut World) -> Entity {
 
 fn spawn_asteroid(world: &mut World, idx: usize, rng: &mut StdRng) -> Entity {
     let pos = Vec3::new(
-        rng.gen_range(-HALF_EXTENT..HALF_EXTENT),
-        rng.gen_range(-HALF_EXTENT..HALF_EXTENT),
+        rng.random_range(-HALF_EXTENT..HALF_EXTENT),
+        rng.random_range(-HALF_EXTENT..HALF_EXTENT),
         0.0,
     );
     let vel = Vec3::new(
-        rng.gen_range(-1.0..1.0),
-        rng.gen_range(-1.0..1.0),
+        rng.random_range(-1.0..1.0),
+        rng.random_range(-1.0..1.0),
         0.0,
     );
-    let lifetime = rng.gen_range(3.0..6.0);
-    let spin = Quat::from_rotation_z(rng.gen_range(0.0..std::f32::consts::TAU));
+    let lifetime = rng.random_range(3.0..6.0);
+    let spin = Quat::from_rotation_z(rng.random_range(0.0..std::f32::consts::TAU));
     let scale = Vec3::splat(0.3);
 
     world
