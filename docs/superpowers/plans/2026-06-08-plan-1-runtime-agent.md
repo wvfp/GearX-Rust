@@ -10,7 +10,7 @@
 - `Tool` signature gains a `ToolContext { world, entity, policy, mem }` parameter via a default-implemented method so existing tools keep working (backward compat).
 - Demo binary adds: spawn one Agent Entity with `MockBackend`, schedule a `decide_system` that calls one Tool (e.g. `Echo`).
 
-**Tech Stack:** `bevy_ecs 0.15`, `tokio::sync::oneshot`, existing kernel types.
+**Tech Stack:** `bevy_ecs 0.19.0-rc.2`, `tokio::sync::oneshot`, existing kernel types.
 
 **Reference spec:** [`docs/superpowers/specs/2026-06-08-agent-first-class-design.md`](../specs/2026-06-08-agent-first-class-design.md) — §4.1/4.3/4.4/4.5/4.6/4.7, §5.1, §7.
 

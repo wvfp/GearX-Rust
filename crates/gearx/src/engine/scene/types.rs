@@ -10,7 +10,9 @@ use crate::engine::ecs::{
 
 /// Current on-disk format version. Bump when the schema changes in a
 /// breaking way; minor additions should be backward-compatible.
-pub const SCENE_FORMAT_VERSION: u32 = 1;
+/// M2.6 bumped this to 2 (the wire format is identical; the migrator
+/// chain is now wired).
+pub const SCENE_FORMAT_VERSION: u32 = 2;
 
 /// A serialized snapshot of an `ecs::World`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

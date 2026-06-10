@@ -76,6 +76,10 @@ pub struct GearXEngine {
     target_frame_dt: f32,
     pending_resize: Option<(u32, u32)>,
     minimized: bool,
+    /// M2.6: engine-side mirror of [`crate::engine::error::LastEngineState`].
+    /// Mirrored into the global panic-hook singleton each frame so the
+    /// crash dump shows up-to-date frame / entity / last-event info.
+    pub last_engine_state: crate::engine::error::LastEngineState,
 }
 
 impl GearXEngine {
@@ -96,6 +100,7 @@ impl GearXEngine {
             target_frame_dt: 1.0 / 60.0,
             pending_resize: None,
             minimized: false,
+            last_engine_state: crate::engine::error::LastEngineState::default(),
         }
     }
 
@@ -124,6 +129,17 @@ impl GearXEngine {
                 if let Some(backend) = &mut self.render_backend {
                     backend.resize((new_w, new_h));
                 }
+                // M2.6: propagate the new aspect to every
+                // `CameraComponent` so 2D orthographic cameras
+                // and 3D perspective cameras can rebuild their
+                // projection on the next render.
+                let aspect = self.aspect_ratio();
+                let mut cam_query = self
+                    .world
+                    .query::<&mut crate::engine::ecs::CameraComponent>();
+                for mut cam in cam_query.iter_mut(&mut self.world) {
+                    cam.set_aspect(aspect);
+                }
             }
         }
     }
@@ -142,6 +158,11 @@ impl GearXEngine {
             return;
         }
 
+        // M2.6: tag the resize in `last_engine_state` so the panic
+        // hook can name it. The actual GPU + camera work happens in
+        // `apply_pending_resize` (called from `RedrawRequested`).
+        self.last_engine_state.last_event =
+            format!("Resized {}x{}", new_size.width, new_size.height);
         self.pending_resize = Some((new_size.width, new_size.height));
     }
 
@@ -191,10 +212,56 @@ impl GearXEngine {
             .expect("Engine not initialized: render_backend is None. Call initialize() first.")
     }
 
+    pub fn render_backend_mut(&mut self) -> &mut RenderBackend {
+        self.render_backend
+            .as_mut()
+            .expect("Engine not initialized: render_backend is None. Call initialize() first.")
+    }
+
     pub fn window(&self) -> &dyn Window {
         self.window
             .as_deref()
             .expect("Engine not initialized: window is None. Call initialize() first.")
+    }
+
+    /// M2.6: flip the fullscreen flag on the render backend. v0.1 is
+    /// a stub — see [`RenderBackend::toggle_fullscreen`] for the
+    /// upgrade note. Safe to call before `initialize()`: the
+    /// no-op-with-warning path triggers when the backend is absent.
+    pub fn toggle_fullscreen(&mut self) {
+        if let Some(backend) = self.render_backend.as_mut() {
+            backend.toggle_fullscreen();
+        } else {
+            tracing::warn!(
+                target: "gearx::engine",
+                "toggle_fullscreen() called before render backend is ready; no-op"
+            );
+        }
+        self.last_engine_state.last_event = format!(
+            "FullscreenToggle -> {}",
+            self.render_backend
+                .as_ref()
+                .map(|b| b.fullscreen)
+                .unwrap_or(false)
+        );
+    }
+
+    /// Push the current `last_engine_state` mirror into the global
+    /// panic-hook singleton so a crash anywhere in the engine reports
+    /// the most recent frame / entity / last-event info. Called once
+    /// per `RedrawRequested` cycle.
+    pub fn sync_last_engine_state(&mut self) {
+        // Refreshing the frame + entity counters happens at the call
+        // site (the redraw branch) so the snapshot is the freshest
+        // possible at panic time.
+        self.last_engine_state.frame = self.time.frame_count;
+        self.last_engine_state.fps = self.time.fps;
+        self.last_engine_state.entity_count =
+            crate::engine::scene::count_user_entities(&self.world) as u32;
+
+        let mirror = self.last_engine_state.clone();
+        let mut global = crate::engine::error::last_state();
+        *global = mirror;
     }
 }
 
@@ -306,6 +373,11 @@ impl<F: FnMut(&mut GearXEngine, f32)> ApplicationHandler for GearXApp<F> {
                     self.engine.schedule.run(&mut self.engine.world);
                     let dt = self.engine.time.delta_time;
                     (self.frame_callback)(&mut self.engine, dt);
+
+                    // M2.6: mirror engine state into the global
+                    // panic-hook singleton so a crash reports the
+                    // most recent frame / entity / last-event info.
+                    self.engine.sync_last_engine_state();
                 }
 
                 if let Some(window) = &self.engine.window {

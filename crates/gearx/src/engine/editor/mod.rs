@@ -5,3 +5,6 @@
 
 pub mod app;
 pub mod mode;
+pub mod runtime;
+
+pub use runtime::run_editor;

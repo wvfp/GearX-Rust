@@ -1,11 +1,14 @@
-// gearx — editor 优先 binary (Plan E1.1 Task 1.3)
+// gearx — editor 优先 binary
 //
-// 默认进 editor 模式, --play <scene> 跳过 editor 直接进 play 模式 (TODO E1.3 真实接)。
-// E1.1 阶段: 验证 --play flag 解析 + EditorApp 状态机。E1.2 接 winit + egui。
+// 默认进 editor 模式, --play <scene> 跳过 editor 直接进 play 模式。
+// E1.2: 真正的 winit + egui 循环 (替换 E1.1 stub)。
 
-use gearx::engine::editor::{app::EditorApp, mode::EditorMode};
+use gearx::engine::editor::{app::EditorApp, mode::EditorMode, run_editor};
+use gearx::engine::error::install_panic_hook;
 
 fn main() -> anyhow::Result<()> {
+    install_panic_hook();
+
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::builder()
@@ -34,11 +37,6 @@ fn main() -> anyhow::Result<()> {
         "gearx editor binary booted"
     );
 
-    // E1.1 阶段: 不进 egui loop, 直接退出 (E1.2 替换为 winit + egui run)
-    if app.should_quit() {
-        return Ok(());
-    }
-
     // 用 mode 演示 E1.1 状态机工作
     match app.mode() {
         EditorMode::Editor => tracing::info!(target: "gearx", "running in Editor mode (chrome + panels)"),
@@ -46,5 +44,7 @@ fn main() -> anyhow::Result<()> {
         EditorMode::Paused => tracing::info!(target: "gearx", "running in Paused mode"),
     }
 
+    // E1.2: enter the actual winit + egui event loop.
+    run_editor(app, play_scene)?;
     Ok(())
 }

@@ -6,14 +6,35 @@
 use asteroids::world::{asteroid_schedule, spawn_initial_world, NUM_ASTEROIDS, PLAYER_NAME};
 use bevy_ecs::prelude::*;
 use gearx::engine::ecs::{
-    FrameTime, LifetimeComponent, NameComponent, TransformComponent, VelocityComponent,
+    AabbComponent, AccelerationComponent, CameraComponent, FrameTime, LifetimeComponent,
+    MeshComponent, NameComponent, TransformComponent, VelocityComponent,
 };
 use gearx::engine::scene::{apply_to_world, load_from_string, save_to_string};
+
+/// Count entities that carry at least one of our registered user
+/// components. Bevy >= 0.16 allocates an implicit "resource entity"
+/// for the `Resources` table that is NOT a user entity, so it must
+/// be excluded.
+fn count_user_entities(world: &World) -> usize {
+    world
+        .iter_entities()
+        .filter(|e| {
+            e.get::<TransformComponent>().is_some()
+                || e.get::<VelocityComponent>().is_some()
+                || e.get::<AccelerationComponent>().is_some()
+                || e.get::<LifetimeComponent>().is_some()
+                || e.get::<AabbComponent>().is_some()
+                || e.get::<NameComponent>().is_some()
+                || e.get::<MeshComponent>().is_some()
+                || e.get::<CameraComponent>().is_some()
+        })
+        .count()
+}
 
 #[test]
 fn spawn_creates_player_and_n_asteroids() {
     let (world, _) = spawn_initial_world(0xA57E01D5);
-    let total = world.iter_entities().count();
+    let total = count_user_entities(&world);
     assert_eq!(total, 1 + NUM_ASTEROIDS);
 }
 
@@ -33,7 +54,7 @@ fn player_has_expected_components_and_name() {
 #[test]
 fn every_asteroid_has_velocity_and_lifetime() {
     let (mut world, _) = spawn_initial_world(42);
-    let total = world.iter_entities().count();
+    let total = count_user_entities(&world);
     let mut count_with_vel = 0;
     for _ in world.query::<&VelocityComponent>().iter(&world) {
         count_with_vel += 1;
@@ -43,8 +64,9 @@ fn every_asteroid_has_velocity_and_lifetime() {
         count_with_life += 1;
     }
     // Player does not have Velocity; asteroids do.
-    assert_eq!(count_with_vel, total - 1);
-    assert_eq!(count_with_life, total - 1);
+    assert_eq!(total, 1 + NUM_ASTEROIDS, "user-entity count");
+    assert_eq!(count_with_vel, NUM_ASTEROIDS);
+    assert_eq!(count_with_life, NUM_ASTEROIDS);
 }
 
 #[test]
@@ -105,9 +127,10 @@ fn asteroid_world_round_trips_via_scene() {
     let mut world2 = World::new();
     apply_to_world(&mut world2, &scene);
 
-    let n1 = world.iter_entities().count();
-    let n2 = world2.iter_entities().count();
-    assert_eq!(n1, n2, "entity count differs after round-trip");
+    let n1 = count_user_entities(&world);
+    let n2 = count_user_entities(&world2);
+    assert_eq!(n1, n2, "user-entity count differs after round-trip");
+    assert_eq!(n1, 1 + NUM_ASTEROIDS);
 
     let mut names1: Vec<String> = world
         .query::<&NameComponent>()

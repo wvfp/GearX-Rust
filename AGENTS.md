@@ -6,6 +6,7 @@
 Modern modular game engine in Rust — successor to GearX-Pro C++ engine. Single-crate workspace with a stable **kernel** (`engine::kernel`, `#![deny(unsafe_code)]`), hot-pluggable **modules** (`engine::modules::*`), and two consumer binaries (`gearx-demo`, `gearx-tui`). Feature-gated optional subsystems (profiler, audio, physics, agent-module, agent-runtime, agent-openai, agent-anthropic, agent-grpc, agent-dev, agent-dev-tui, agent-wasm). Agent is a first-class citizen — ECS Agents drive in-game behavior, dev-side TUI hosts interactive sessions.
 
 ## CRITICAL QUIRKS
+- **protoc 路径**: `protoc\bin\protoc.exe`（项目根目录下）。构建 `agent-grpc` 或任何 tonic/prost 功能时必须将 `G:\Code\Rust-GearX\protoc\bin` 添加到 PATH，否则 tonic-build 会报错 `PROTOC not found`。
 - **Cargo.toml `edition = "2021"`** — `rust-toolchain.toml` has a non-standard `edition = "2024"` that cargo ignores. Do NOT bump edition without testing.
 - **`EngineHost` IPC wire format**: 4-byte big-endian length-prefixed JSON frames over `IpcChannel`; commands are `HostCommand`, events are `HostEvent` (tagged-enum serde form `{"type": "...", ...}`). See `src/engine/agent/dev/protocol.rs`.
 - **Kernel/Modules split**: `engine::kernel` holds stable traits + zero deps on impl details; `engine::modules::*` holds every concrete `impl Module` behind a feature gate.

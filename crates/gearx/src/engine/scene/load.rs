@@ -11,18 +11,28 @@ use crate::engine::ecs::{
     NameComponent, TransformComponent, VelocityComponent,
 };
 
+use super::migrator::{migrate_to_current, CURRENT_SCHEMA_VERSION};
 use super::types::{ComponentEntry, Scene, SceneError, SCENE_FORMAT_VERSION};
 
 /// Parse a RON string into a `Scene`. Does NOT touch any `World`.
+///
+/// Applies the migrator chain so callers always get a
+/// `CURRENT_SCHEMA_VERSION`-shaped scene, regardless of the on-disk
+/// version.
 pub fn load_from_string(ron_str: &str) -> Result<Scene, SceneError> {
-    let scene: Scene = ron::from_str(ron_str)?;
-    if scene.version > SCENE_FORMAT_VERSION {
+    let raw: Scene = ron::from_str(ron_str)?;
+    // Reject future versions with a typed error so callers see the
+    // actual `found` value.
+    if raw.version > CURRENT_SCHEMA_VERSION {
         return Err(SceneError::UnsupportedVersion {
-            found: scene.version,
+            found: raw.version,
             max: SCENE_FORMAT_VERSION,
         });
     }
-    Ok(scene)
+    migrate_to_current(raw).map_err(|_| SceneError::UnsupportedVersion {
+        found: 0,
+        max: SCENE_FORMAT_VERSION,
+    })
 }
 
 /// Read a RON scene file from disk and parse it.

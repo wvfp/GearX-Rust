@@ -6,7 +6,7 @@
 
 **Architecture:** A `WasmModule` adapter wraps a `WasmInstance` (wasmtime `Store<HostState>`) and implements `Module`. A `WasmModuleLoader` watches `modules/<id>/<version>/module.wasm` and diffs against the current set. Custom section `gearx.manifest` carries CBOR-encoded runtime metadata (version, permissions, tool specs). Host-side imports are gated by the manifest's `permissions` field — denied imports are simply not linked, so the wasm cannot reach them. v0.1 uses **core WASM with WIT-aligned custom imports**; the WIT file is the design contract. v0.2 migrates to the wasmtime Component Model.
 
-**Tech Stack:** `wasmtime 27` (core), `wasm-encoder 0.218` (test fixtures), `ciborium 0.2` (CBOR), `notify 7` (watch), `tokio` (async scan), `tempfile` (dev).
+**Tech Stack:** `wasmtime 45` (core), `wasm-encoder 0.251` (test fixtures), `ciborium 0.2` (CBOR), `notify 9.0.0-rc.4` (watch), `tokio` (async scan), `tempfile` (dev).
 
 **Reference spec:** [`docs/superpowers/specs/2026-06-08-wasm-module-loader-design.md`](../specs/2026-06-08-wasm-module-loader-design.md)
 

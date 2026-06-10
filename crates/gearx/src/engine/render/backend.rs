@@ -13,6 +13,11 @@ pub struct RenderBackend {
     pub surface_config: SurfaceConfiguration,
     pub size: (u32, u32),
     pub adapter_name: String,
+    /// M2.6: tracks the engine-side fullscreen intent. v0.1 is a stub:
+    /// [`Self::toggle_fullscreen`] flips the flag and emits a
+    /// tracing warning; the real winit `Window::set_fullscreen()` call
+    /// is wired in v0.1b.
+    pub fullscreen: bool,
 }
 
 impl RenderBackend {
@@ -108,6 +113,7 @@ impl RenderBackend {
             surface_config,
             size,
             adapter_name: adapter_info.name.to_string(),
+            fullscreen: false,
         })
     }
 
@@ -167,6 +173,22 @@ impl RenderBackend {
             "Surface reconfigured: {}x{}",
             new_size.0,
             new_size.1
+        );
+    }
+
+    /// M2.6: flip the fullscreen flag. v0.1 is a stub — the real
+    /// `Window::set_fullscreen(Some(Fullscreen::Borderless))` call
+    /// requires owning a handle to the winit window, which the
+    /// `RenderBackend` deliberately doesn't keep (lifetime-of-borrow
+    /// constraint). v0.1b wires the call via an internal callback.
+    /// For now the flag is exposed so the engine has a stable,
+    /// observable API.
+    pub fn toggle_fullscreen(&mut self) {
+        self.fullscreen = !self.fullscreen;
+        tracing::warn!(
+            target: "gearx::render",
+            "fullscreen toggle is a v0.1 stub; backend state flipped to {} but no actual window mode change",
+            self.fullscreen
         );
     }
 }

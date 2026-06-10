@@ -1,0 +1,18 @@
+[package]
+name = "audio-demo"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Audio demo: SPACE = play once, L = loop, M = mute, ESC = quit."
+
+[[bin]]
+name = "audio-demo"
+path = "src/main.rs"
+
+[dependencies]
+gearx = { path = "../../crates/gearx", features = ["audio"] }
+bevy_ecs = "0.19.0-rc.2"
+glam = "0.33.1"
+anyhow = "1"

@@ -11,6 +11,7 @@ use crate::engine::ecs::{
     NameComponent, TransformComponent, VelocityComponent,
 };
 
+use super::migrator::CURRENT_SCHEMA_VERSION;
 use super::types::{ComponentEntry, EntityData, Scene};
 
 /// Serialize a `World` snapshot to a RON string.
@@ -32,7 +33,7 @@ pub fn save_to_string(world: &World, name: &str) -> Result<String, super::types:
         }
     }
     let scene = Scene {
-        version: super::types::SCENE_FORMAT_VERSION,
+        version: CURRENT_SCHEMA_VERSION,
         name: name.to_string(),
         entities,
     };

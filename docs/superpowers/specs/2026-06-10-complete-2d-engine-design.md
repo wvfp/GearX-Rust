@@ -371,7 +371,7 @@ pub trait SceneMigrator {
 
 | 风险 | 影响 | 缓解 |
 |---|---|---|
-| rapier2d 0.30 API 与 plan 不符 | M2.1 延期 | plan Task 1 先 cargo check 跑通 skeleton |
+| rapier2d 0.33.0 API 与 plan 不符 | M2.1 延期 | plan Task 1 先 cargo check 跑通 skeleton |
 | kira 在 Android 上的 cpal 后端 | M2.2 失败 | Android 端 v0.1 走 stub, v0.2 解决 |
 | fontdue 多线程 rasterize 锁 | M2.4 性能 | v0.1 单线程足够, 加 Mutex 留位 |
 | M2.5 UiButton Box<dyn FnMut> + ECS | borrow checker 复杂 | 借鉴 bevy_ecs 的 SystemParam 模式, 必要时改 enum dispatch |

@@ -117,7 +117,7 @@ gltf = "1"
 # M2.4: TTF font rasterization (CPU-side, GPU upload is the renderer's job)
 fontdue = "0.9"
 
-# Plan E1: editor + bevy_reflect (compatible with wgpu 29 / winit 0.30)
+# Plan E: editor + bevy_reflect (compatible with wgpu 29 / winit 0.30)
 egui = { version = "0.34", optional = true }
 egui-wgpu = { version = "0.34", optional = true }
 egui_dock = { version = "0.18", optional = true }

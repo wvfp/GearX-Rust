@@ -1,0 +1,24 @@
+[package]
+name = "animated-sprite"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Animated 2D sprite demo: 4-frame walk cycle driven by AnimationPlayer + AtlasRegistry."
+
+[lib]
+name = "animated_sprite"
+path = "src/lib.rs"
+
+[[bin]]
+name = "animated-sprite"
+path = "src/main.rs"
+
+[dependencies]
+gearx = { path = "../../crates/gearx" }
+bevy_ecs = "0.19.0-rc.2"
+glam = { version = "0.33.1", features = ["bytemuck"] }
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

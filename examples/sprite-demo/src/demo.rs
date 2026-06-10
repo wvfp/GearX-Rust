@@ -132,8 +132,10 @@ pub fn tick_sprites(world: &mut World, spawn_time: std::time::Instant) {
     // Find the blue sprite (z_order 0.5) and update its position.
     let mut q = world.query::<&mut SpriteComponent>();
     for mut sprite in q.iter_mut(world) {
-        if (sprite.z_order - 0.5).abs() < f32::EPSILON {
-            sprite.position.y = y;
+        if (sprite.z_order() - 0.5).abs() < f32::EPSILON {
+            let mut pos = sprite.position();
+            pos.y = y;
+            sprite.set_position(pos);
         }
     }
 }
@@ -181,8 +183,8 @@ mod tests {
         let red_y_before = {
             let mut q = world.query::<&SpriteComponent>();
             q.iter(&world)
-                .find(|s| s.z_order == 0.0)
-                .map(|s| s.position.y)
+                .find(|s| s.z_order() == 0.0)
+                .map(|s| s.position().y)
                 .expect("red sprite")
         };
 
@@ -194,8 +196,8 @@ mod tests {
         let red_y_after = {
             let mut q = world.query::<&SpriteComponent>();
             q.iter(&world)
-                .find(|s| s.z_order == 0.0)
-                .map(|s| s.position.y)
+                .find(|s| s.z_order() == 0.0)
+                .map(|s| s.position().y)
                 .expect("red sprite")
         };
         assert_eq!(red_y_before, red_y_after, "red sprite must not move");

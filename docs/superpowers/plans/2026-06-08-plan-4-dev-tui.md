@@ -10,7 +10,7 @@
 2. **EngineHostClient** — a typed async client used by the TUI; wraps the existing `TcpLoopbackChannel` and parses/serializes protocol messages.
 3. **TUI** — `ratatui` + `crossterm`. Three panes: Agent list (top-left), Tool list (bottom-left), Conversation (right), Input (bottom). Async recv task pushes events into a `tokio::sync::mpsc` consumed by the render loop.
 
-**Tech Stack:** all from Plan 0–3 (`ratatui`, `crossterm`, `tokio`, `serde`, `serde_json`, `bevy_ecs`). No new top-level dependencies.
+**Tech Stack:** all from Plan 0–3 (`ratatui 0.30.1`, `crossterm 0.29.0`, `tokio`, `serde`, `serde_json`, `bevy_ecs 0.19.0-rc.2`). No new top-level dependencies.
 
 **Reference spec:** [`docs/superpowers/specs/2026-06-08-agent-first-class-design.md`](../specs/2026-06-08-agent-first-class-design.md) — §3.2 Dev host, §5.1 TUI.
 

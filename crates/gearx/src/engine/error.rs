@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use parking_lot::Mutex;
 
 /// Snapshot of engine state at the time of the last update.
-#[derive(Default, Debug)]
+#[derive(Default, Debug, Clone)]
 pub struct LastEngineState {
     pub frame: u64,
     pub fps: f32,
@@ -67,11 +67,12 @@ mod tests {
 
     #[test]
     fn snapshot_includes_all_fields() {
-        let mut s = LastEngineState::default();
-        s.frame = 42;
-        s.fps = 60.0;
-        s.entity_count = 7;
-        s.last_event = "Tick".into();
+        let s = LastEngineState {
+            frame: 42,
+            fps: 60.0,
+            entity_count: 7,
+            last_event: "Tick".into(),
+        };
         let snap = s.snapshot();
         assert!(snap.contains("frame=42"));
         assert!(snap.contains("fps=60.0"));

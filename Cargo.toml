@@ -13,6 +13,7 @@ members = [
     "examples/tilemap-demo",
     "examples/text-demo",
     "examples/ui-demo",
+    "examples/resizable-demo",
 ]
 exclude = ["examples/greeter_wasm"]
 

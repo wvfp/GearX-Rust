@@ -6,7 +6,7 @@
 
 ## 1. 背景与目标
 
-GearX-Pro 是用 Rust 编写的现代化模块化游戏引擎（wgpu 23 / winit 0.30 / bevy_ecs 0.15 / glam 0.30）。本设计将"大模型 Agent"提升为与 GPU 渲染器**对称的一等公民**：
+GearX-Pro 是用 Rust 编写的现代化模块化游戏引擎（wgpu 29.0.3 / winit 0.31.0-beta.2 / bevy_ecs 0.19.0-rc.2 / glam 0.33.1）。本设计将"大模型 Agent"提升为与 GPU 渲染器**对称的一等公民**：
 
 - 渲染器把数据送进 GPU；Agent 把数据送进 LLM。
 - 两者都是引擎的输出通道，都对上层透明。

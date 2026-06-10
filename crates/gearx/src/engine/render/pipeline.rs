@@ -63,7 +63,8 @@ impl<'a> PipelineBuilder<'a> {
             .ok_or_else(|| anyhow::anyhow!("Shader module not set. Call with_shader() first"))?;
 
         // In wgpu 29, bind_group_layouts is &[Option<&BindGroupLayout>]
-        let bgl_refs: Vec<Option<&wgpu::BindGroupLayout>> = self.bind_group_layouts.iter().map(|bgl| Some(bgl)).collect();
+        let bgl_refs: Vec<Option<&wgpu::BindGroupLayout>> =
+            self.bind_group_layouts.iter().map(Some).collect();
 
         let pipeline_layout = self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: self.label,

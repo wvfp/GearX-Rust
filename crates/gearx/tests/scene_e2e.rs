@@ -64,6 +64,7 @@ fn make_populated_world() -> (World, [Entity; 4]) {
                     near: 0.1,
                     far: 100.0,
                 }),
+                aspect: 1280.0 / 720.0,
             },
             MeshComponent {
                 vertices: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],

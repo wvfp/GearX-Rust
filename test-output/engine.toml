@@ -1,0 +1,18 @@
+[window]
+title = "MyGearX"
+width = 1920
+height = 1080
+fullscreen = false
+resizable = true
+
+[audio]
+master_volume = 0.8
+muted = false
+
+[render]
+vsync = true
+msaa_samples = 4
+target_fps = 120
+
+[assets]
+root = "assets"

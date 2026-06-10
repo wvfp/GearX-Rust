@@ -46,6 +46,16 @@ impl TransformComponent {
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CameraComponent {
     pub camera_type: CameraType,
+    /// Aspect ratio (width / height). M2.6: updated automatically
+    /// by `GearXEngine`'s resize handler so 2D orthographic cameras
+    /// can re-derive their left/right bounds and 3D perspective
+    /// cameras can re-derive their projection matrix.
+    #[serde(default = "default_aspect")]
+    pub aspect: f32,
+}
+
+fn default_aspect() -> f32 {
+    1280.0 / 720.0
 }
 
 impl Default for CameraComponent {
@@ -56,7 +66,19 @@ impl Default for CameraComponent {
                 near: 0.01,
                 far: 100.0,
             }),
+            aspect: default_aspect(),
         }
+    }
+}
+
+impl CameraComponent {
+    /// Update the aspect ratio. Call this from the resize handler.
+    /// v0.1: stores the value; consumers read `component.aspect` to
+    /// build the projection. v0.2 may also re-derive orthographic
+    /// left/right here if the ortho params carry a `size` instead of
+    /// explicit bounds.
+    pub fn set_aspect(&mut self, aspect: f32) {
+        self.aspect = aspect.max(0.0001);
     }
 }
 

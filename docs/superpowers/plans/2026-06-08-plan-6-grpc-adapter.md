@@ -6,7 +6,7 @@
 
 **Architecture:** A new `src/engine/agent/dev/grpc/` module owns a `tonic` server that translates `HostCommand`/`HostEvent` (Plan 4) to/from the proto in `proto/gearx-host.proto`. Both servers share `HostState` via `Arc`, fed through a refactored `HostState::dispatch(cmd, tx)` core. gRPC server listens on `0.0.0.0:50051`; JSON server keeps its random-port behavior.
 
-**Tech Stack:** `tonic 0.12`, `prost 0.13`, `prost-types 0.13`, `tonic-build 0.12` (build dep), `tokio-stream 0.1`, `hyper 1` (transitively from tonic).
+**Tech Stack:** `tonic 0.14`, `prost 0.14`, `prost-types 0.14`, `tonic-build 0.14` (build dep), `tokio-stream 0.1`, `hyper 1` (transitively from tonic).
 
 **Reference spec:** [`docs/superpowers/specs/2026-06-08-grpc-adapter-design.md`](../specs/2026-06-08-grpc-adapter-design.md)
 

@@ -69,23 +69,12 @@ pub struct AssetsConfig {
     pub root: PathBuf,
 }
 
-#[derive(Resource, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Resource, Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
 pub struct EngineConfig {
     pub window: WindowConfig,
     pub audio: AudioConfig,
     pub render: RenderConfig,
     pub assets: AssetsConfig,
-}
-
-impl Default for EngineConfig {
-    fn default() -> Self {
-        Self {
-            window: WindowConfig::default(),
-            audio: AudioConfig::default(),
-            render: RenderConfig::default(),
-            assets: AssetsConfig::default(),
-        }
-    }
 }
 
 impl EngineConfig {
