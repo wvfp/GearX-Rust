@@ -112,6 +112,13 @@ gltf = "1"
 # gltf-json not used directly (we hand-craft JSON in test fixtures)
 # gltf-json = "1"
 
+# Plan E1: editor + bevy_reflect (egui 0.31 series, matches wgpu 23 / winit 0.30)
+egui = { version = "0.31", optional = true }
+egui-wgpu = { version = "0.31", optional = true }
+egui_dock = { version = "0.16", optional = true }
+egui_extras = { version = "0.31", optional = true }
+bevy_reflect = { version = "0.15", optional = true }
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
@@ -128,7 +135,14 @@ tempfile = "3"
 gearx-sdk = { path = "../gearx-sdk" }
 
 [features]
-default = []
+default = ["editor"]
+editor = [
+    "dep:egui",
+    "dep:egui-wgpu",
+    "dep:egui_dock",
+    "dep:egui_extras",
+    "dep:bevy_reflect",
+]
 profiler = ["dep:wgpu-profiler"]
 audio = ["dep:kira"]
 physics = ["dep:rapier2d"]
