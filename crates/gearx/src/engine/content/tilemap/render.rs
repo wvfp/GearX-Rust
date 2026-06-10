@@ -37,7 +37,7 @@ impl TilemapRenderer {
 mod tests {
     use super::*;
     use crate::engine::content::tilemap::data::Tile;
-    use crate::engine::render::atlas::{AtlasGpu, AtlasId, AtlasRegistry};
+    use crate::engine::render::atlas::{AtlasGpu, AtlasRegistry};
     use std::collections::HashMap;
 
     fn empty_registry() -> AtlasRegistry {

@@ -13,6 +13,7 @@ pub mod audio;
 pub mod content;
 pub mod ui;
 pub mod config;
+pub mod error;
 
 #[cfg(feature = "agent-module")]
 pub mod kernel;
