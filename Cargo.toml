@@ -8,6 +8,10 @@ members = [
     "crates/gearx-sdk-cli",
     "examples/asteroids",
     "examples/sprite-demo",
+    "examples/audio-demo",
+    "examples/animated-sprite",
+    "examples/tilemap-demo",
+    "examples/text-demo",
 ]
 exclude = ["examples/greeter_wasm"]
 
