@@ -8,6 +8,10 @@ pub mod scene;
 pub mod camera;
 pub mod resource;
 pub mod render;
+pub mod physics;
+pub mod audio;
+pub mod content;
+pub mod ui;
 
 #[cfg(feature = "agent-module")]
 pub mod kernel;
