@@ -11,8 +11,9 @@ name = "gearx"
 path = "src/lib.rs"
 
 [[bin]]
-name = "gearx-demo"
-path = "src/main.rs"
+name = "gearx"
+path = "src/bin/gearx/main.rs"
+required-features = ["editor"]
 
 [[bin]]
 name = "gearx-tui"
