@@ -12,6 +12,7 @@ members = [
     "examples/animated-sprite",
     "examples/tilemap-demo",
     "examples/text-demo",
+    "examples/ui-demo",
 ]
 exclude = ["examples/greeter_wasm"]
 
