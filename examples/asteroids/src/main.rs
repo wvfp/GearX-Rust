@@ -10,7 +10,7 @@
 //!   `assets/textures/` are reachable via relative paths).
 
 use anyhow::Result;
-use asteroids::render::{render_frame, setup_demo, AsteroidRenderState};
+use asteroids::render::{render_frame, AsteroidRenderState};
 
 fn main() -> Result<()> {
     tracing_subscriber::fmt()
@@ -27,23 +27,59 @@ fn main() -> Result<()> {
         .with_target(true)
         .init();
 
-    let mut engine = gearx::engine::core::GearXEngine::new("GearX-Pro — Asteroids", 1280, 720);
-    engine.initialize()?;
+    let engine = gearx::engine::core::GearXEngine::new("GearX-Pro — Asteroids", 1280, 720);
 
-    let (mut world, mut schedule, mut state): (
-        bevy_ecs::world::World,
-        bevy_ecs::schedule::Schedule,
-        AsteroidRenderState,
-    ) = setup_demo(&mut engine)?;
-    let world_count_at_init = world.iter_entities().count();
+    // CPU-only setup — no GPU backend needed (world + schedule).
+    use asteroids::world::{asteroid_schedule, spawn_initial_world, DEFAULT_SEED};
+    let (mut asteroid_world, _entities) = spawn_initial_world(DEFAULT_SEED);
+    let mut asteroid_sched = asteroid_schedule();
+    let world_count_at_init = asteroid_world.iter_entities().count();
     println!("[asteroids] spawned {} entities", world_count_at_init);
 
-    engine.run(|eng, dt| {
-        // Tick the asteroids world (acceleration → velocity → AABB →
-        // wrap → spin → lifetime).
-        schedule.run(&mut world);
-        // Render every entity with a TransformComponent.
-        if let Err(e) = render_frame(eng, &mut state, &mut world, dt) {
+    // GPU state is created lazily on the first frame, after the
+    // ApplicationHandler::resumed() callback creates the window & backend.
+    let mut render_state: Option<AsteroidRenderState> = None;
+
+    engine.run(move |eng, dt| {
+        // Lazy GPU init on first frame.
+        if render_state.is_none() {
+            use asteroids::assets::build_assets;
+            use gearx::engine::camera::PerspectiveCamera;
+            use gearx::engine::math;
+
+            let backend = eng.render_backend();
+            let shader_src = match std::fs::read_to_string("shaders/triangle.wgsl") {
+                Ok(s) => s,
+                Err(e) => {
+                    tracing::error!(target: "asteroids", "failed to read shader: {}", e);
+                    return;
+                }
+            };
+            match build_assets(
+                &backend.device,
+                &backend.queue,
+                backend.surface_config.format,
+                backend.size,
+                &shader_src,
+            ) {
+                Ok(assets) => {
+                    let camera = PerspectiveCamera::new(
+                        math::Vec3::new(0.0, 0.0, 14.0),
+                        math::Vec3::ZERO,
+                        eng.aspect_ratio(),
+                    );
+                    render_state = Some(AsteroidRenderState { assets, camera });
+                }
+                Err(e) => {
+                    tracing::error!(target: "asteroids", "GPU asset build error: {}", e);
+                    return;
+                }
+            }
+        }
+
+        let state = render_state.as_mut().expect("render state initialized");
+        asteroid_sched.run(&mut asteroid_world);
+        if let Err(e) = render_frame(eng, state, &mut asteroid_world, dt) {
             tracing::error!(target: "asteroids", "render error: {}", e);
         }
     })?;

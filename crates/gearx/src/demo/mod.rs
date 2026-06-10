@@ -85,26 +85,33 @@ impl DemoApp {
             println!("[engine-host] gRPC listening on {}", grpc_addr);
         }
 
-        let mut engine = GearXEngine::new("GearX-Pro Demo", 1280, 720);
-        engine.initialize()?;
-
-        engine.schedule.add_systems(rotation_system);
-
-        engine
-            .resource_manager
-            .register_reload_callback(|path| {
-                tracing::info!(target: "gearx::demo", "Hot-reload triggered for: {}", path);
-            });
+        let engine = GearXEngine::new("GearX-Pro Demo", 1280, 720);
 
         // M1.4 (asteroids) has been moved out of the engine crate into
         // `examples/asteroids/`. The basic triangle scene below remains
         // the default visual for the `gearx-demo` binary; the dedicated
         // asteroids demo is run via `cargo run -p asteroids`.
-
-        let backend = engine.render_backend();
-        self.scene = Some(setup_scene(backend)?);
+        //
+        // Window and GPU backend are created lazily inside `run()` via
+        // the `ApplicationHandler::resumed()` callback. Scene setup runs
+        // on the first frame after the backend is ready.
 
         engine.run(|eng, dt| {
+            // Lazy-init scene on the first frame after window/GPU ready
+            if self.scene.is_none() {
+                match setup_scene(eng.render_backend()) {
+                    Ok(scene) => {
+                        eng.schedule.add_systems(rotation_system);
+                        eng.resource_manager.register_reload_callback(|path| {
+                            tracing::info!(target: "gearx::demo", "Hot-reload triggered for: {}", path);
+                        });
+                        self.scene = Some(scene);
+                    }
+                    Err(e) => {
+                        tracing::error!(target: "gearx::demo", "Scene setup error: {}", e);
+                    }
+                }
+            }
             if let Some(ref mut scene) = self.scene {
                 if let Err(e) = render_frame(eng, scene, dt) {
                     tracing::error!(target: "gearx::demo", "Render error: {}", e);

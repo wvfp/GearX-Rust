@@ -38,7 +38,7 @@ gearx-kernel-types = { path = "../gearx-kernel-types" }
 
 # Graphics
 wgpu = "29.0.3"
-winit = "0.30"
+winit = "0.31.0-beta.2"
 raw-window-handle = "0.6"
 
 # Math

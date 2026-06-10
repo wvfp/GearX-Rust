@@ -3,11 +3,12 @@ use std::time::Instant;
 use anyhow::Result;
 use bevy_ecs::prelude::*;
 use tracing::{info, debug};
+use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
 use winit::event::{ElementState, KeyEvent, WindowEvent};
-use winit::event_loop::EventLoop;
+use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
-use winit::window::Window;
+use winit::window::{Window, WindowAttributes, WindowId};
 
 use crate::engine::render::RenderBackend;
 use crate::engine::resource::ResourceManager;
@@ -61,8 +62,8 @@ impl Time {
 
 pub struct GearXEngine {
     pub state: EngineState,
-    pub window: Option<Window>,
-    pub event_loop: Option<EventLoop<()>>,
+    pub window: Option<Box<dyn Window>>,
+    pub event_loop: Option<EventLoop>,
     pub render_backend: Option<RenderBackend>,
     pub resource_manager: ResourceManager,
     pub input_state: crate::engine::input::InputState,
@@ -99,15 +100,13 @@ impl GearXEngine {
     }
 
     pub fn initialize(&mut self) -> Result<()> {
+        if self.state != EngineState::Uninitialized {
+            return Ok(());
+        }
+
         info!(target: "gearx::engine", "Initializing GearX-Pro Engine...");
 
-        let (event_loop, window) = crate::engine::window::create_window(&self.title, self.width, self.height)?;
-        let backend = RenderBackend::new(&window, (self.width, self.height))?;
-
-        self.window = Some(window);
-        self.event_loop = Some(event_loop);
-        self.render_backend = Some(backend);
-        self.state = EngineState::Running;
+        self.event_loop = Some(crate::engine::window::create_event_loop()?);
 
         // Register the input state as a global ECS resource. Systems can
         // query `Res<InputState>` to read keyboard / mouse / gamepad state.
@@ -129,7 +128,7 @@ impl GearXEngine {
         }
     }
 
-    fn handle_resize(&mut self, new_size: PhysicalSize<u32>) {
+    fn handle_surface_resized(&mut self, new_size: PhysicalSize<u32>) {
         if new_size.width == 0 || new_size.height == 0 {
             if !self.minimized {
                 self.minimized = true;
@@ -146,11 +145,15 @@ impl GearXEngine {
         self.pending_resize = Some((new_size.width, new_size.height));
     }
 
-    pub fn run<F>(&mut self, mut frame_callback: F) -> Result<()>
+    /// Run the event loop using the `ApplicationHandler` trait (winit 0.31).
+    ///
+    /// `frame_callback` is called every frame with `(&mut GearXEngine, dt)`.
+    /// The window and GPU backend are created lazily in the `resumed()` callback.
+    pub fn run<F>(mut self, frame_callback: F) -> Result<()>
     where
-        F: FnMut(&mut GearXEngine, f32),
+        F: FnMut(&mut GearXEngine, f32) + 'static,
     {
-        if self.state != EngineState::Running {
+        if self.event_loop.is_none() {
             self.initialize()?;
         }
 
@@ -162,105 +165,14 @@ impl GearXEngine {
 
         let event_loop = self.event_loop.take().expect("Event loop already consumed");
 
-        // TODO(v0.2): migrate to `EventLoop::run_app` + a struct
-        // implementing `ApplicationHandler<()>` to clear the winit 0.31
-        // deprecation. The current `run` closure is the only ergonomic
-        // path on winit 0.30; the migration needs to move input-bridge
-        // wiring, frame timing, and the user `frame_callback` into
-        // trait methods, which is a focused but non-trivial refactor.
-        #[allow(deprecated)]
-        event_loop.run(|event, elwt| {
-            use winit::event::Event;
+        let app = GearXApp {
+            engine: self,
+            frame_callback,
+        };
 
-            elwt.set_control_flow(winit::event_loop::ControlFlow::WaitUntil(
-                std::time::Instant::now() + std::time::Duration::from_secs_f32(self.target_frame_dt),
-            ));
-
-            match event {
-                Event::WindowEvent { event, .. } => {
-                    // Feed every window event into the input bridge.
-                    for delta in crate::engine::input::translate(&event) {
-                        self.input_state.apply(delta);
-                    }
-
-                    match event {
-                        WindowEvent::CloseRequested => {
-                            info!(target: "gearx::engine", "Shutdown requested");
-                            self.state = EngineState::ShuttingDown;
-                            elwt.exit();
-                        }
-
-                        WindowEvent::KeyboardInput {
-                            event:
-                                KeyEvent {
-                                    physical_key: PhysicalKey::Code(KeyCode::Escape),
-                                    state: ElementState::Pressed,
-                                    ..
-                                },
-                            ..
-                        } => {
-                            info!(target: "gearx::engine", "ESC pressed, shutting down");
-                            self.state = EngineState::ShuttingDown;
-                            elwt.exit();
-                        }
-
-                        WindowEvent::Resized(new_size) => {
-                            self.handle_resize(new_size);
-                        }
-
-                        WindowEvent::Moved(_) => {
-                            debug!(target: "gearx::engine", "Window moved");
-                        }
-
-                        WindowEvent::RedrawRequested => {
-                            self.apply_pending_resize();
-
-                            if !self.minimized {
-                                // Poll gamepad BEFORE begin_frame so the
-                                // latest gilrs events contribute to the
-                                // current frame's `just_pressed` set.
-                                crate::engine::input::gamepad::poll_gamepad(
-                                    &mut self.input_state.gamepad,
-                                );
-
-                                // Reset frame-edge state (just_*, mouse delta, scroll)
-                                // before systems query the new frame.
-                                self.input_state.begin_frame();
-                                self.time.tick();
-                                self.world
-                                    .insert_resource(crate::engine::ecs::FrameTime(self.time.delta_time));
-
-                                // Mirror the engine-side input state into the ECS
-                                // world resource so `Res<InputState>` systems see it.
-                                {
-                                    let mut world_input = self
-                                        .world
-                                        .resource_mut::<crate::engine::input::InputState>();
-                                    *world_input = self.input_state.clone();
-                                }
-
-                                self.schedule.run(&mut self.world);
-                                frame_callback(self, self.time.delta_time);
-                            }
-
-                            if let Some(window) = &self.window {
-                                window.request_redraw();
-                            }
-                        }
-
-                        _ => {}
-                    }
-                }
-
-                Event::AboutToWait => {
-                    if let Some(window) = &self.window {
-                        window.request_redraw();
-                    }
-                }
-
-                _ => {}
-            }
-        })?;
+        event_loop
+            .run_app(app)
+            .map_err(|e| anyhow::anyhow!("Event loop error: {:?}", e))?;
 
         Ok(())
     }
@@ -274,10 +186,140 @@ impl GearXEngine {
     }
 
     pub fn render_backend(&self) -> &RenderBackend {
-        self.render_backend.as_ref().expect("Engine not initialized: render_backend is None. Call initialize() first.")
+        self.render_backend
+            .as_ref()
+            .expect("Engine not initialized: render_backend is None. Call initialize() first.")
     }
 
-    pub fn window(&self) -> &Window {
-        self.window.as_ref().expect("Engine not initialized: window is None. Call initialize() first.")
+    pub fn window(&self) -> &dyn Window {
+        self.window
+            .as_deref()
+            .expect("Engine not initialized: window is None. Call initialize() first.")
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ApplicationHandler wrapper — bridges winit 0.31 event loop to GearXEngine
+// ---------------------------------------------------------------------------
+
+/// `GearXApp` wraps a `GearXEngine` and a frame callback, implementing
+/// `ApplicationHandler` so it can be passed to `EventLoop::run_app()`.
+///
+/// Window and GPU backend creation are deferred to `resumed()`, which is
+/// the winit 0.31 idiom.
+struct GearXApp<F: FnMut(&mut GearXEngine, f32)> {
+    engine: GearXEngine,
+    frame_callback: F,
+}
+
+impl<F: FnMut(&mut GearXEngine, f32)> ApplicationHandler for GearXApp<F> {
+    fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
+        info!(target: "gearx::engine", "can_create_surfaces — creating window & GPU backend");
+
+        let window_attrs = WindowAttributes::default()
+            .with_title(&self.engine.title)
+            .with_surface_size(PhysicalSize::new(self.engine.width, self.engine.height));
+        let window = event_loop
+            .create_window(window_attrs)
+            .expect("Failed to create window");
+
+        let backend =
+            RenderBackend::new(window.as_ref(), (self.engine.width, self.engine.height))
+                .expect("Failed to initialize render backend");
+
+        self.engine.window = Some(window);
+        self.engine.render_backend = Some(backend);
+        self.engine.state = EngineState::Running;
+
+        info!(target: "gearx::engine", "Window & GPU backend ready");
+    }
+
+    fn window_event(
+        &mut self,
+        event_loop: &dyn ActiveEventLoop,
+        _window_id: WindowId,
+        event: WindowEvent,
+    ) {
+        // Feed every window event into the input bridge.
+        for delta in crate::engine::input::translate(&event) {
+            self.engine.input_state.apply(delta);
+        }
+
+        match event {
+            WindowEvent::CloseRequested => {
+                info!(target: "gearx::engine", "Shutdown requested");
+                self.engine.state = EngineState::ShuttingDown;
+                event_loop.exit();
+            }
+
+            WindowEvent::KeyboardInput {
+                event:
+                    KeyEvent {
+                        physical_key: PhysicalKey::Code(KeyCode::Escape),
+                        state: ElementState::Pressed,
+                        ..
+                    },
+                ..
+            } => {
+                info!(target: "gearx::engine", "ESC pressed, shutting down");
+                self.engine.state = EngineState::ShuttingDown;
+                event_loop.exit();
+            }
+
+            WindowEvent::SurfaceResized(new_size) => {
+                self.engine.handle_surface_resized(new_size);
+            }
+
+            WindowEvent::Moved(_) => {
+                debug!(target: "gearx::engine", "Window moved");
+            }
+
+            WindowEvent::RedrawRequested => {
+                self.engine.apply_pending_resize();
+
+                if !self.engine.minimized {
+                    // Poll gamepad BEFORE begin_frame so the
+                    // latest gilrs events contribute to the
+                    // current frame's `just_pressed` set.
+                    crate::engine::input::gamepad::poll_gamepad(
+                        &mut self.engine.input_state.gamepad,
+                    );
+
+                    // Reset frame-edge state (just_*, mouse delta, scroll)
+                    // before systems query the new frame.
+                    self.engine.input_state.begin_frame();
+                    self.engine.time.tick();
+                    self.engine
+                        .world
+                        .insert_resource(crate::engine::ecs::FrameTime(self.engine.time.delta_time));
+
+                    // Mirror the engine-side input state into the ECS
+                    // world resource so `Res<InputState>` systems see it.
+                    {
+                        let mut world_input = self
+                            .engine
+                            .world
+                            .resource_mut::<crate::engine::input::InputState>();
+                        *world_input = self.engine.input_state.clone();
+                    }
+
+                    self.engine.schedule.run(&mut self.engine.world);
+                    let dt = self.engine.time.delta_time;
+                    (self.frame_callback)(&mut self.engine, dt);
+                }
+
+                if let Some(window) = &self.engine.window {
+                    window.request_redraw();
+                }
+            }
+
+            _ => {}
+        }
+    }
+
+    fn about_to_wait(&mut self, _event_loop: &dyn ActiveEventLoop) {
+        if let Some(window) = &self.engine.window {
+            window.request_redraw();
+        }
     }
 }

@@ -26,30 +26,37 @@ fn main() -> Result<()> {
         .with_target(true)
         .init();
 
-    let mut engine = gearx::engine::core::GearXEngine::new("GearX-Pro — Sprites", 1280, 720);
-    engine.initialize()?;
+    let engine = gearx::engine::core::GearXEngine::new("GearX-Pro — Sprites", 1280, 720);
 
-    // 1. Build the GPU state using the engine's surface format.
-    let state: SpriteDemoState = {
-        let backend = engine.render_backend();
-        SpriteDemoState::new(&backend.device, backend.surface_config.format, backend.size)?
-    };
-
-    // 2. Populate the sprite world.
+    // Populate the sprite world (CPU-only, no GPU needed).
     let mut world = spawn_world();
 
-    // 3. Drive the engine.
-    engine.run(|eng, _dt| {
+    // GPU state is created lazily on the first frame, after the
+    // ApplicationHandler::resumed() callback creates the window & backend.
+    let mut state: Option<SpriteDemoState> = None;
+
+    engine.run(move |eng, _dt| {
+        // Lazy GPU init on first frame.
+        if state.is_none() {
+            match SpriteDemoState::new(
+                &eng.render_backend().device,
+                eng.render_backend().surface_config.format,
+                eng.render_backend().size,
+            ) {
+                Ok(s) => state = Some(s),
+                Err(e) => {
+                    tracing::error!(target: "sprite-demo", "GPU state init error: {}", e);
+                    return;
+                }
+            }
+        }
+
+        let state = state.as_ref().expect("GPU state initialized");
+
         // Bounce the blue sprite.
         tick_sprites(&mut world, state.spawn_time);
 
-        // Acquire a frame and render. `begin_frame` only needs
-        // `&RenderBackend` (it borrows the surface), and so does
-        // `end_frame`, so a single immutable `render_backend()`
-        // call covers both. The intermediate `state.render_frame`
-        // borrows the world and a fresh encoder; once `end_frame`
-        // consumes them, the `&RenderBackend` borrow is released
-        // at the end of the match arm.
+        // Acquire a frame and render.
         match eng.render_backend().begin_frame() {
             Ok((surface, mut encoder, view)) => {
                 state.render_frame(

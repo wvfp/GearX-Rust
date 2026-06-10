@@ -1,5 +1,7 @@
 use winit::dpi::PhysicalPosition;
-use winit::event::{ElementState, MouseButton as WinitMB, MouseScrollDelta, WindowEvent};
+use winit::event::{
+    ButtonSource, ElementState, MouseButton as WinitMB, MouseScrollDelta, WindowEvent,
+};
 use winit::keyboard::PhysicalKey;
 
 use super::button::MouseButton as MB;
@@ -37,20 +39,22 @@ pub(crate) fn translate(event: &WindowEvent) -> Vec<InputDelta> {
                 }
             }
         }
-        WindowEvent::CursorMoved { position, .. } => {
+        WindowEvent::PointerMoved { position, .. } => {
             let PhysicalPosition { x, y } = position;
             deltas.push(InputDelta::MouseMoved {
                 x: *x as f32,
                 y: *y as f32,
             });
         }
-        WindowEvent::MouseInput { state, button, .. } => {
+        WindowEvent::PointerButton {
+            state, button, ..
+        } => {
             let mb = match button {
-                WinitMB::Left => MB::Left,
-                WinitMB::Right => MB::Right,
-                WinitMB::Middle => MB::Middle,
-                WinitMB::Back => MB::Back,
-                WinitMB::Forward => MB::Forward,
+                ButtonSource::Mouse(WinitMB::Left) => MB::Left,
+                ButtonSource::Mouse(WinitMB::Right) => MB::Right,
+                ButtonSource::Mouse(WinitMB::Middle) => MB::Middle,
+                ButtonSource::Mouse(WinitMB::Back) => MB::Back,
+                ButtonSource::Mouse(WinitMB::Forward) => MB::Forward,
                 _ => return deltas,
             };
             match state {
@@ -182,7 +186,7 @@ mod tests {
         key_event.state = ElementState::Pressed;
 
         let event = WindowEvent::KeyboardInput {
-            device_id: unsafe { std::mem::zeroed() },
+            device_id: None,
             event: key_event,
             is_synthetic: false,
         };
@@ -197,7 +201,7 @@ mod tests {
     #[test]
     fn translate_mouse_wheel_pixel() {
         let event = WindowEvent::MouseWheel {
-            device_id: unsafe { std::mem::zeroed() },
+            device_id: None,
             delta: MouseScrollDelta::PixelDelta(PhysicalPosition::new(3.0, 4.0)),
             phase: TouchPhase::Moved,
         };
