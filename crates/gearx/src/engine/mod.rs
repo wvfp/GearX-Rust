@@ -17,6 +17,9 @@ pub mod modules;
 #[cfg(feature = "agent-dev")]
 pub mod agent;
 
+#[cfg(feature = "editor")]
+pub mod editor;
+
 pub use core::GearXEngine;
 pub use math::*;
 pub use ecs::*;
