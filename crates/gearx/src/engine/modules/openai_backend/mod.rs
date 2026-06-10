@@ -23,7 +23,7 @@ use semver::Version;
 use smallvec::SmallVec;
 
 use crate::engine::kernel::module::{
-    HostEnv, Module, ModuleError, ModuleId, ModuleId_const, ModuleManifest, Permission,
+    HostEnv, Module, ModuleError, ModuleId_const, ModuleManifest, Permission,
 };
 
 pub const MODULE_ID: &str = "gearx/openai_backend";

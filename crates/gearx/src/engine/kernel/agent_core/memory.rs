@@ -15,7 +15,7 @@ pub struct MemoryEntry {
     pub content: String,
     #[serde(skip, default = "Instant::now")]
     pub ts: Instant,
-    pub tags: SmallVec<[String; 4]>,
+    pub tags: SmallVec<String, 4>,
 }
 
 pub trait LongTermStore: Send + Sync {

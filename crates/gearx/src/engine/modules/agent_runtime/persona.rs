@@ -7,7 +7,7 @@ use bevy_ecs::prelude::*;
 pub struct Persona {
     pub name: String,
     pub backstory: String,
-    pub traits: SmallVec<[String; 8]>,
+    pub traits: SmallVec<String, 8>,
     pub system_prompt: String,
 }
 

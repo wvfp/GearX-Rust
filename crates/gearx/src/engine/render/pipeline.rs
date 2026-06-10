@@ -62,10 +62,13 @@ impl<'a> PipelineBuilder<'a> {
         let shader_module = self.shader_module
             .ok_or_else(|| anyhow::anyhow!("Shader module not set. Call with_shader() first"))?;
 
+        // In wgpu 29, bind_group_layouts is &[Option<&BindGroupLayout>]
+        let bgl_refs: Vec<Option<&wgpu::BindGroupLayout>> = self.bind_group_layouts.iter().map(|bgl| Some(bgl)).collect();
+
         let pipeline_layout = self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: self.label,
-            bind_group_layouts: &self.bind_group_layouts.iter().collect::<Vec<_>>(),
-            push_constant_ranges: &[],
+            bind_group_layouts: &bgl_refs,
+            immediate_size: 0,
         });
 
         let pipeline = self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -98,8 +101,8 @@ impl<'a> PipelineBuilder<'a> {
             },
             depth_stencil: self.depth_format.map(|format| wgpu::DepthStencilState {
                 format,
-                depth_write_enabled: true,
-                depth_compare: wgpu::CompareFunction::Less,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Less),
                 stencil: wgpu::StencilState::default(),
                 bias: wgpu::DepthBiasState::default(),
             }),
@@ -108,7 +111,7 @@ impl<'a> PipelineBuilder<'a> {
                 mask: !0,
                 alpha_to_coverage_enabled: false,
             },
-            multiview: None,
+            multiview_mask: None,
             cache: None,
         });
 

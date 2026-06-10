@@ -17,7 +17,7 @@ pub struct RenderBackend {
 
 impl RenderBackend {
     pub fn new(window: &Window, size: (u32, u32)) -> Result<Self> {
-        let instance = Instance::default();
+        let instance = Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
 
         let raw_handle = window.window_handle()?;
         let display_handle = window.display_handle()?;
@@ -28,16 +28,15 @@ impl RenderBackend {
         let surface = unsafe {
             instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
                 raw_window_handle: *raw_handle.as_ref(),
-                raw_display_handle: *display_handle.as_ref(),
-            })?
-        };
+                raw_display_handle: Some(*display_handle.as_ref()),
+            })
+        }?;
 
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
             compatible_surface: Some(&surface),
             force_fallback_adapter: false,
-        }))
-        .ok_or_else(|| anyhow::anyhow!("No suitable GPU adapter found"))?;
+        }))?;
 
         let adapter_info = adapter.get_info();
         info!(
@@ -53,8 +52,9 @@ impl RenderBackend {
                 required_features: wgpu::Features::empty(),
                 required_limits: wgpu::Limits::default(),
                 memory_hints: wgpu::MemoryHints::MemoryUsage,
+                experimental_features: wgpu::ExperimentalFeatures::default(),
+                trace: wgpu::Trace::Off,
             },
-            None,
         ))?;
 
         let surface_caps = surface.get_capabilities(&adapter);
@@ -112,7 +112,27 @@ impl RenderBackend {
     }
 
     pub fn begin_frame(&self) -> Result<(wgpu::SurfaceTexture, wgpu::CommandEncoder, wgpu::TextureView)> {
-        let surface_texture = self.surface.get_current_texture()?;
+        let surface_texture = match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(frame) => frame,
+            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
+                return Err(anyhow::anyhow!("Surface timeout or occluded"));
+            }
+            wgpu::CurrentSurfaceTexture::Outdated => {
+                self.surface.configure(&self.device, &self.surface_config);
+                return Err(anyhow::anyhow!("Surface outdated"));
+            }
+            wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
+                // Reconfigure and use the frame
+                self.surface.configure(&self.device, &self.surface_config);
+                frame
+            }
+            wgpu::CurrentSurfaceTexture::Lost => {
+                return Err(anyhow::anyhow!("Surface lost"));
+            }
+            wgpu::CurrentSurfaceTexture::Validation => {
+                return Err(anyhow::anyhow!("Surface validation error"));
+            }
+        };
         let view = surface_texture.texture.create_view(&wgpu::TextureViewDescriptor::default());
         let encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("Frame Encoder"),

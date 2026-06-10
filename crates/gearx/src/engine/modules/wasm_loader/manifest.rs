@@ -20,13 +20,13 @@ pub struct WasmModuleManifest {
     pub id: ModuleId,
     pub version: SemVer,
     #[serde(default)]
-    pub permissions: SmallVec<[Permission; 4]>,
+    pub permissions: SmallVec<Permission, 4>,
     /// Dependencies on other modules. Each `Dep` carries a `SemVerReq`
     /// (default = `*`/any) that the engine checks at install time.
     #[serde(rename = "depends_on", default)]
-    pub depends_on: SmallVec<[Dep; 4]>,
+    pub depends_on: SmallVec<Dep, 4>,
     #[serde(default)]
-    pub tools: SmallVec<[ToolSpec; 4]>,
+    pub tools: SmallVec<ToolSpec, 4>,
 }
 
 impl WasmModuleManifest {
@@ -100,7 +100,7 @@ pub fn wrap_custom_section(name: &str, body: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Parse a custom section body. `bytes` is the section body â€” the
+/// Parse a custom section body. `bytes` is the section body â€?the
 /// wasm-level `<id:1> <size:leb128>` prefix must already have been
 /// consumed by the caller. Returns `(name, body, rest)`.
 pub fn parse_custom_section_body(bytes: &[u8]) -> Result<(&str, Vec<u8>, &[u8]), WasmLoadError> {

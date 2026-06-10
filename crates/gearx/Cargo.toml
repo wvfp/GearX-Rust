@@ -37,7 +37,7 @@ anyhow = { workspace = true }
 gearx-kernel-types = { path = "../gearx-kernel-types" }
 
 # Graphics
-wgpu = "23"
+wgpu = "29.0.3"
 winit = "0.30"
 raw-window-handle = "0.6"
 
@@ -85,7 +85,7 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 eventsource-stream = { version = "0.2", optional = true }
 
 # Optional: GPU profiling
-wgpu-profiler = { version = "0.23", optional = true }
+wgpu-profiler = { version = "0.27", optional = true }
 # Optional: Audio engine
 kira = { version = "0.11", optional = true, features = ["cpal", "ogg"] }
 # Optional: Physics engine
@@ -113,11 +113,11 @@ gltf = "1"
 # gltf-json not used directly (we hand-craft JSON in test fixtures)
 # gltf-json = "1"
 
-# Plan E1: editor + bevy_reflect (egui 0.31 series, matches wgpu 23 / winit 0.30)
-egui = { version = "0.31", optional = true }
-egui-wgpu = { version = "0.31", optional = true }
-egui_dock = { version = "0.16", optional = true }
-egui_extras = { version = "0.31", optional = true }
+# Plan E1: editor + bevy_reflect (compatible with wgpu 29 / winit 0.30)
+egui = { version = "0.34", optional = true }
+egui-wgpu = { version = "0.34", optional = true }
+egui_dock = { version = "0.18", optional = true }
+egui_extras = { version = "0.34", optional = true }
 bevy_reflect = { version = "0.15", optional = true }
 
 [target.'cfg(unix)'.dependencies]

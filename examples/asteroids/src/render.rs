@@ -76,6 +76,7 @@ pub fn render_frame(
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &view_tex,
                 resolve_target: None,
+                depth_slice: None,
                 ops: wgpu::Operations {
                     load: wgpu::LoadOp::Clear(CLEAR_COLOR),
                     store: wgpu::StoreOp::Store,
@@ -91,6 +92,7 @@ pub fn render_frame(
             }),
             timestamp_writes: None,
             occlusion_query_set: None,
+            multiview_mask: None,
         });
 
         render_pass.set_pipeline(&state.assets.pipeline);

@@ -155,11 +155,11 @@ impl SpritePipeline {
             source: wgpu::ShaderSource::Wgsl(shader_src.into()),
         });
 
-        // Pipeline layout
+        // Pipeline layout - wgpu 29 uses &[Option<&BindGroupLayout>]
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("sprite_pipeline_layout"),
-            bind_group_layouts: &[&bind_group_layout],
-            push_constant_ranges: &[],
+            bind_group_layouts: &[Some(&bind_group_layout)],
+            immediate_size: 0,
         });
 
         // Vertex layout: vec2 quad_pos at @location(0)
@@ -206,8 +206,8 @@ impl SpritePipeline {
             },
             depth_stencil: depth_format.map(|format| wgpu::DepthStencilState {
                 format,
-                depth_write_enabled: true,
-                depth_compare: wgpu::CompareFunction::Less,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Less),
                 stencil: wgpu::StencilState::default(),
                 bias: wgpu::DepthBiasState::default(),
             }),
@@ -216,7 +216,7 @@ impl SpritePipeline {
                 mask: !0,
                 alpha_to_coverage_enabled: false,
             },
-            multiview: None,
+            multiview_mask: None,
             cache: None,
         });
 

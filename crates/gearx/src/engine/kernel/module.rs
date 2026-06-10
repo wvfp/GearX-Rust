@@ -41,13 +41,13 @@ pub struct ModuleManifest {
     pub id: ModuleId,
     pub version: SemVer,
     /// Tools this module registers on install.
-    pub tools: SmallVec<[ToolSpec; 4]>,
+    pub tools: SmallVec<ToolSpec, 4>,
     /// Permissions required to install this module.
-    pub permissions: SmallVec<[Permission; 4]>,
+    pub permissions: SmallVec<Permission, 4>,
     /// Dependencies on other modules. Each `Dep` carries a `SemVerReq`
     /// that is matched against the installed version at install time.
     /// `range = SemVerReq::any()` means "any version is fine".
-    pub depends_on: SmallVec<[Dep; 4]>,
+    pub depends_on: SmallVec<Dep, 4>,
 }
 
 // ---------------------------------------------------------------------------
