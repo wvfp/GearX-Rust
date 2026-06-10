@@ -87,9 +87,9 @@ eventsource-stream = { version = "0.2", optional = true }
 # Optional: GPU profiling
 wgpu-profiler = { version = "0.27", optional = true }
 # Optional: Audio engine
-kira = { version = "0.11", optional = true, features = ["cpal", "ogg"] }
+kira = { version = "0.12.1", optional = true, features = ["cpal", "ogg"] }
 # Optional: Physics engine
-rapier2d = { version = "0.30", optional = true, features = ["serde-serialize"] }
+rapier2d = { version = "0.33.0", optional = true, features = ["serde-serialize"] }
 # Optional: Dev tooling
 clap = { version = "4", optional = true, features = ["derive"] }
 walkdir = { version = "2", optional = true }
@@ -107,7 +107,7 @@ futures-core = { version = "0.3", optional = true }
 wasmtime = { version = "27", optional = true, default-features = false, features = ["std", "runtime", "cranelift"] }
 wasm-encoder = { version = "0.218", optional = true }
 # Optional: Gamepad input (M1.1)
-gilrs = { version = "0.11", optional = true }
+gilrs = { version = "0.11.2", optional = true }
 # Plan M1.2: glTF asset loading
 gltf = "1"
 # gltf-json not used directly (we hand-craft JSON in test fixtures)

@@ -18,10 +18,18 @@ use super::types::{ComponentEntry, EntityData, Scene};
 /// `name` is the human-readable scene label (e.g. `"main"`). Component
 /// values are read-only-borrowed from the world; mutating systems should
 /// not run while this is in progress.
+///
+/// **Note (bevy_ecs ≥ 0.16):** `World::iter_entities()` now also yields
+/// the implicit "resource entity" Bevy allocates for the
+/// `Resources` table. That entity has no user components, so we filter
+/// it out by skipping entries whose `ComponentEntry` list is empty.
 pub fn save_to_string(world: &World, name: &str) -> Result<String, super::types::SceneError> {
     let mut entities = Vec::new();
     for entity_ref in world.iter_entities() {
-        entities.push(extract_entity(entity_ref));
+        let data = extract_entity(entity_ref);
+        if !data.components.is_empty() {
+            entities.push(data);
+        }
     }
     let scene = Scene {
         version: super::types::SCENE_FORMAT_VERSION,

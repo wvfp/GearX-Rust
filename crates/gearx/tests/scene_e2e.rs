@@ -186,8 +186,23 @@ fn empty_world_round_trips() {
 
     let mut world2 = World::new();
     apply_to_world(&mut world2, &scene);
-    // No entities were spawned.
-    assert_eq!(world2.iter_entities().count(), 0);
+    // No **user** entities were spawned. bevy_ecs >= 0.16 allocates an
+    // implicit "resource entity" that is NOT a user entity, so we count
+    // only entities carrying at least one of our registered components.
+    let user_count = world2
+        .iter_entities()
+        .filter(|e| {
+            e.get::<TransformComponent>().is_some()
+                || e.get::<VelocityComponent>().is_some()
+                || e.get::<AccelerationComponent>().is_some()
+                || e.get::<LifetimeComponent>().is_some()
+                || e.get::<AabbComponent>().is_some()
+                || e.get::<NameComponent>().is_some()
+                || e.get::<MeshComponent>().is_some()
+                || e.get::<CameraComponent>().is_some()
+        })
+        .count();
+    assert_eq!(user_count, 0);
 }
 
 #[test]

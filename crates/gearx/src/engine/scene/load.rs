@@ -5,12 +5,11 @@ use std::path::Path;
 
 use bevy_ecs::prelude::*;
 
-// `ComponentEntry::*` patterns below reference these types via the
-// enum, but the type names themselves are not bound to a local name.
-// `#[allow(unused_imports)]` is the cleanest fix because re-naming
-// to `_` would shadow inside the match arms.
 #[allow(unused_imports)]
-use crate::engine::ecs::{CameraComponent, MeshComponent, TransformComponent};
+use crate::engine::ecs::{
+    AabbComponent, AccelerationComponent, CameraComponent, LifetimeComponent, MeshComponent,
+    NameComponent, TransformComponent, VelocityComponent,
+};
 
 use super::types::{ComponentEntry, Scene, SceneError, SCENE_FORMAT_VERSION};
 
@@ -34,16 +33,37 @@ pub fn load(path: impl AsRef<Path>) -> Result<Scene, SceneError> {
 
 /// Apply a parsed `Scene` to a `World`:
 ///
-/// 1. Despawn every existing entity (the world is treated as empty after
-///    this point — v0.1 is full-scene load only).
+/// 1. Despawn every existing **user** entity (entities that carry at
+///    least one of our 8 registered components). Bevy >= 0.16 allocates
+///    an implicit "resource entity" that we must NOT despawn, otherwise
+///    the `Resources` table is invalidated and any later `entity_cmd`
+///    insert into a recycled slot fails with "Entity despawned".
 /// 2. Spawn one entity per `EntityData`, inserting each `ComponentEntry`.
 ///
 /// Components that fail to insert (e.g. malformed data) are silently
 /// skipped in v0.1. A future version will surface these as `SceneError`.
 pub fn apply_to_world(world: &mut World, scene: &Scene) {
-    // v0.1: full clear. We despawn every entity (including the ones
-    // Bevy inserts implicitly for resources, if any).
-    let to_despawn: Vec<Entity> = world.iter_entities().map(|e| e.id()).collect();
+    // v0.1: full clear of user entities. We collect IDs first, then
+    // despawn — despawning during iteration would invalidate the
+    // EntityRef cursor in bevy_ecs 0.16+.
+    //
+    // We filter to entities that carry at least one of our 8 user
+    // components; this excludes Bevy's resource entity (which has no
+    // user components) and any other internal entities.
+    let to_despawn: Vec<Entity> = world
+        .iter_entities()
+        .filter(|e| {
+            e.get::<TransformComponent>().is_some()
+                || e.get::<VelocityComponent>().is_some()
+                || e.get::<AccelerationComponent>().is_some()
+                || e.get::<LifetimeComponent>().is_some()
+                || e.get::<AabbComponent>().is_some()
+                || e.get::<NameComponent>().is_some()
+                || e.get::<MeshComponent>().is_some()
+                || e.get::<CameraComponent>().is_some()
+        })
+        .map(|e| e.id())
+        .collect();
     for e in to_despawn {
         world.despawn(e);
     }
