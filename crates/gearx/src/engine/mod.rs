@@ -12,6 +12,7 @@ pub mod physics;
 pub mod audio;
 pub mod content;
 pub mod ui;
+pub mod config;
 
 #[cfg(feature = "agent-module")]
 pub mod kernel;

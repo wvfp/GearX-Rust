@@ -61,6 +61,7 @@ bytemuck = { version = "1.21", features = ["derive"] }
 
 # Other data/serialisation
 ron = "0.12"
+toml = "0.8"
 
 # Hot-reload
 notify = "9.0.0-rc.4"
@@ -113,6 +114,8 @@ gilrs = { version = "0.11.2", optional = true }
 gltf = "1"
 # gltf-json not used directly (we hand-craft JSON in test fixtures)
 # gltf-json = "1"
+# M2.4: TTF font rasterization (CPU-side, GPU upload is the renderer's job)
+fontdue = "0.9"
 
 # Plan E1: editor + bevy_reflect (compatible with wgpu 29 / winit 0.30)
 egui = { version = "0.34", optional = true }
