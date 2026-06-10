@@ -105,8 +105,8 @@ prost-types = { version = "0.14", optional = true }
 tokio-stream = { version = "0.1", optional = true }
 futures-core = { version = "0.3", optional = true }
 # Optional: WASM (Plan 5)
-wasmtime = { version = "27", optional = true, default-features = false, features = ["std", "runtime", "cranelift"] }
-wasm-encoder = { version = "0.218", optional = true }
+wasmtime = { version = "45", optional = true, default-features = false, features = ["std", "runtime", "cranelift"] }
+wasm-encoder = { version = "0.251", optional = true }
 # Optional: Gamepad input (M1.1)
 gilrs = { version = "0.11.2", optional = true }
 # Plan M1.2: glTF asset loading
