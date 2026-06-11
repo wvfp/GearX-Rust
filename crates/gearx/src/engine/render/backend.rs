@@ -1,7 +1,7 @@
 use anyhow::Result;
 use tracing::info;
 use wgpu::{Adapter, Device, Instance, Queue, Surface, SurfaceConfiguration};
-use winit::raw_window_handle::{HasDisplayHandle, HasWindowHandle};
+use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use winit::window::Window;
 
 pub struct RenderBackend {
@@ -21,7 +21,7 @@ pub struct RenderBackend {
 }
 
 impl RenderBackend {
-    pub fn new(window: &dyn Window, size: (u32, u32)) -> Result<Self> {
+    pub fn new(window: &Window, size: (u32, u32)) -> Result<Self> {
         let instance = Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
 
         let raw_handle = window.window_handle()?;

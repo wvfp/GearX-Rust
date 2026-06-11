@@ -92,9 +92,9 @@ impl DemoApp {
         // the default visual for the `gearx-demo` binary; the dedicated
         // asteroids demo is run via `cargo run -p asteroids`.
         //
-        // Window and GPU backend are created lazily inside `run()` via
-        // the `ApplicationHandler::resumed()` callback. Scene setup runs
-        // on the first frame after the backend is ready.
+        // Window and GPU backend are created inside `run()` before the
+        // event loop starts. Scene setup runs on the first frame after
+        // the backend is ready.
 
         engine.run(|eng, dt| {
             // Lazy-init scene on the first frame after window/GPU ready

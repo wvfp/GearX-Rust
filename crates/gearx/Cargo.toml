@@ -38,7 +38,7 @@ gearx-kernel-types = { path = "../gearx-kernel-types" }
 
 # Graphics
 wgpu = "29.0.3"
-winit = "0.31.0-beta.2"
+winit = "0.30"
 raw-window-handle = "0.6"
 
 # Math
@@ -117,9 +117,10 @@ gltf = "1"
 # M2.4: TTF font rasterization (CPU-side, GPU upload is the renderer's job)
 fontdue = "0.9"
 
-# Plan E: editor + bevy_reflect (compatible with wgpu 29 / winit 0.30)
+# Plan E: editor + bevy_reflect
 egui = { version = "0.34", optional = true }
 egui-wgpu = { version = "0.34", optional = true }
+egui-winit = { version = "0.34", optional = true }
 egui_dock = { version = "0.18", optional = true }
 egui_extras = { version = "0.34", optional = true }
 bevy_reflect = { version = "0.19.0-rc.2", optional = true }
@@ -145,6 +146,7 @@ default = ["editor"]
 editor = [
     "dep:egui",
     "dep:egui-wgpu",
+    "dep:egui-winit",
     "dep:egui_dock",
     "dep:egui_extras",
     "dep:bevy_reflect",

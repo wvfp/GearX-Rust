@@ -1,6 +1,6 @@
 use winit::dpi::PhysicalPosition;
 use winit::event::{
-    ButtonSource, ElementState, MouseButton as WinitMB, MouseScrollDelta, WindowEvent,
+    ElementState, MouseButton as WinitMB, MouseScrollDelta, WindowEvent,
 };
 use winit::keyboard::PhysicalKey;
 
@@ -39,22 +39,20 @@ pub(crate) fn translate(event: &WindowEvent) -> Vec<InputDelta> {
                 }
             }
         }
-        WindowEvent::PointerMoved { position, .. } => {
+        WindowEvent::CursorMoved { position, .. } => {
             let PhysicalPosition { x, y } = position;
             deltas.push(InputDelta::MouseMoved {
                 x: *x as f32,
                 y: *y as f32,
             });
         }
-        WindowEvent::PointerButton {
-            state, button, ..
-        } => {
+        WindowEvent::MouseInput { state, button, .. } => {
             let mb = match button {
-                ButtonSource::Mouse(WinitMB::Left) => MB::Left,
-                ButtonSource::Mouse(WinitMB::Right) => MB::Right,
-                ButtonSource::Mouse(WinitMB::Middle) => MB::Middle,
-                ButtonSource::Mouse(WinitMB::Back) => MB::Back,
-                ButtonSource::Mouse(WinitMB::Forward) => MB::Forward,
+                WinitMB::Left => MB::Left,
+                WinitMB::Right => MB::Right,
+                WinitMB::Middle => MB::Middle,
+                WinitMB::Back => MB::Back,
+                WinitMB::Forward => MB::Forward,
                 _ => return deltas,
             };
             match state {
@@ -186,7 +184,7 @@ mod tests {
         key_event.state = ElementState::Pressed;
 
         let event = WindowEvent::KeyboardInput {
-            device_id: None,
+            device_id: unsafe { std::mem::zeroed() },
             event: key_event,
             is_synthetic: false,
         };
@@ -201,7 +199,7 @@ mod tests {
     #[test]
     fn translate_mouse_wheel_pixel() {
         let event = WindowEvent::MouseWheel {
-            device_id: None,
+            device_id: unsafe { std::mem::zeroed() },
             delta: MouseScrollDelta::PixelDelta(PhysicalPosition::new(3.0, 4.0)),
             phase: TouchPhase::Moved,
         };

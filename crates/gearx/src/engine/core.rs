@@ -3,12 +3,11 @@ use std::time::Instant;
 use anyhow::Result;
 use bevy_ecs::prelude::*;
 use tracing::{info, debug};
-use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
-use winit::event::{ElementState, KeyEvent, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, EventLoop};
+use winit::event::{ElementState, Event, KeyEvent, WindowEvent};
+use winit::event_loop::EventLoop;
 use winit::keyboard::{KeyCode, PhysicalKey};
-use winit::window::{Window, WindowAttributes, WindowId};
+use winit::window::Window;
 
 use crate::engine::render::RenderBackend;
 use crate::engine::resource::ResourceManager;
@@ -62,8 +61,8 @@ impl Time {
 
 pub struct GearXEngine {
     pub state: EngineState,
-    pub window: Option<Box<dyn Window>>,
-    pub event_loop: Option<EventLoop>,
+    pub window: Option<Window>,
+    pub event_loop: Option<EventLoop<()>>,
     pub render_backend: Option<RenderBackend>,
     pub resource_manager: ResourceManager,
     pub input_state: crate::engine::input::InputState,
@@ -166,11 +165,12 @@ impl GearXEngine {
         self.pending_resize = Some((new_size.width, new_size.height));
     }
 
-    /// Run the event loop using the `ApplicationHandler` trait (winit 0.31).
+    /// Run the event loop using the winit 0.30 closure-based API.
     ///
     /// `frame_callback` is called every frame with `(&mut GearXEngine, dt)`.
-    /// The window and GPU backend are created lazily in the `resumed()` callback.
-    pub fn run<F>(mut self, frame_callback: F) -> Result<()>
+    /// The window and GPU backend are created before the event loop starts.
+    #[allow(deprecated)]
+    pub fn run<F>(mut self, mut frame_callback: F) -> Result<()>
     where
         F: FnMut(&mut GearXEngine, f32) + 'static,
     {
@@ -186,14 +186,113 @@ impl GearXEngine {
 
         let event_loop = self.event_loop.take().expect("Event loop already consumed");
 
-        let app = GearXApp {
-            engine: self,
-            frame_callback,
-        };
+        // winit 0.30: create Window directly (no deferred resumed() callback).
+        let window_attrs = Window::default_attributes()
+            .with_title(&self.title)
+            .with_inner_size(PhysicalSize::new(self.width, self.height));
+        let window = event_loop.create_window(window_attrs)?;
+        let backend =
+            RenderBackend::new(&window, (self.width, self.height))
+                .expect("Failed to initialize render backend");
+        self.window = Some(window);
+        self.render_backend = Some(backend);
+        self.state = EngineState::Running;
 
-        event_loop
-            .run_app(app)
-            .map_err(|e| anyhow::anyhow!("Event loop error: {:?}", e))?;
+        let mut engine = self;
+
+        event_loop.run(move |event, ctx| {
+            ctx.set_control_flow(winit::event_loop::ControlFlow::Poll);
+
+            match event {
+                Event::WindowEvent { event, .. } => {
+                    // Feed every window event into the input bridge.
+                    for delta in crate::engine::input::translate(&event) {
+                        engine.input_state.apply(delta);
+                    }
+
+                    match event {
+                        WindowEvent::CloseRequested => {
+                            info!(target: "gearx::engine", "Shutdown requested");
+                            engine.state = EngineState::ShuttingDown;
+                            ctx.exit();
+                        }
+
+                        WindowEvent::KeyboardInput {
+                            event:
+                                KeyEvent {
+                                    physical_key: PhysicalKey::Code(KeyCode::Escape),
+                                    state: ElementState::Pressed,
+                                    ..
+                                },
+                            ..
+                        } => {
+                            info!(target: "gearx::engine", "ESC pressed, shutting down");
+                            engine.state = EngineState::ShuttingDown;
+                            ctx.exit();
+                        }
+
+                        WindowEvent::Resized(new_size) => {
+                            engine.handle_surface_resized(new_size);
+                        }
+
+                        WindowEvent::Moved(_) => {
+                            debug!(target: "gearx::engine", "Window moved");
+                        }
+
+                        WindowEvent::RedrawRequested => {
+                            engine.apply_pending_resize();
+
+                            if !engine.minimized {
+                                // Poll gamepad BEFORE begin_frame so the
+                                // latest gilrs events contribute to the
+                                // current frame's `just_pressed` set.
+                                crate::engine::input::gamepad::poll_gamepad(
+                                    &mut engine.input_state.gamepad,
+                                );
+
+                                // Reset frame-edge state (just_*, mouse delta, scroll)
+                                // before systems query the new frame.
+                                engine.input_state.begin_frame();
+                                engine.time.tick();
+                                engine
+                                    .world
+                                    .insert_resource(crate::engine::ecs::FrameTime(engine.time.delta_time));
+
+                                // Mirror the engine-side input state into the ECS
+                                // world resource so `Res<InputState>` systems see it.
+                                {
+                                    let mut world_input = engine
+                                        .world
+                                        .resource_mut::<crate::engine::input::InputState>();
+                                    *world_input = engine.input_state.clone();
+                                }
+
+                                engine.schedule.run(&mut engine.world);
+                                let dt = engine.time.delta_time;
+                                frame_callback(&mut engine, dt);
+
+                                // M2.6: mirror engine state into the global
+                                // panic-hook singleton so a crash reports the
+                                // most recent frame / entity / last-event info.
+                                engine.sync_last_engine_state();
+                            }
+
+                            if let Some(window) = &engine.window {
+                                window.request_redraw();
+                            }
+                        }
+
+                        _ => {}
+                    }
+                }
+                Event::AboutToWait => {
+                    if let Some(window) = &engine.window {
+                        window.request_redraw();
+                    }
+                }
+                _ => {}
+            }
+        })?;
 
         Ok(())
     }
@@ -218,9 +317,9 @@ impl GearXEngine {
             .expect("Engine not initialized: render_backend is None. Call initialize() first.")
     }
 
-    pub fn window(&self) -> &dyn Window {
+    pub fn window(&self) -> &Window {
         self.window
-            .as_deref()
+            .as_ref()
             .expect("Engine not initialized: window is None. Call initialize() first.")
     }
 
@@ -265,133 +364,4 @@ impl GearXEngine {
     }
 }
 
-// ---------------------------------------------------------------------------
-// ApplicationHandler wrapper — bridges winit 0.31 event loop to GearXEngine
-// ---------------------------------------------------------------------------
 
-/// `GearXApp` wraps a `GearXEngine` and a frame callback, implementing
-/// `ApplicationHandler` so it can be passed to `EventLoop::run_app()`.
-///
-/// Window and GPU backend creation are deferred to `resumed()`, which is
-/// the winit 0.31 idiom.
-struct GearXApp<F: FnMut(&mut GearXEngine, f32)> {
-    engine: GearXEngine,
-    frame_callback: F,
-}
-
-impl<F: FnMut(&mut GearXEngine, f32)> ApplicationHandler for GearXApp<F> {
-    fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
-        info!(target: "gearx::engine", "can_create_surfaces — creating window & GPU backend");
-
-        let window_attrs = WindowAttributes::default()
-            .with_title(&self.engine.title)
-            .with_surface_size(PhysicalSize::new(self.engine.width, self.engine.height));
-        let window = event_loop
-            .create_window(window_attrs)
-            .expect("Failed to create window");
-
-        let backend =
-            RenderBackend::new(window.as_ref(), (self.engine.width, self.engine.height))
-                .expect("Failed to initialize render backend");
-
-        self.engine.window = Some(window);
-        self.engine.render_backend = Some(backend);
-        self.engine.state = EngineState::Running;
-
-        info!(target: "gearx::engine", "Window & GPU backend ready");
-    }
-
-    fn window_event(
-        &mut self,
-        event_loop: &dyn ActiveEventLoop,
-        _window_id: WindowId,
-        event: WindowEvent,
-    ) {
-        // Feed every window event into the input bridge.
-        for delta in crate::engine::input::translate(&event) {
-            self.engine.input_state.apply(delta);
-        }
-
-        match event {
-            WindowEvent::CloseRequested => {
-                info!(target: "gearx::engine", "Shutdown requested");
-                self.engine.state = EngineState::ShuttingDown;
-                event_loop.exit();
-            }
-
-            WindowEvent::KeyboardInput {
-                event:
-                    KeyEvent {
-                        physical_key: PhysicalKey::Code(KeyCode::Escape),
-                        state: ElementState::Pressed,
-                        ..
-                    },
-                ..
-            } => {
-                info!(target: "gearx::engine", "ESC pressed, shutting down");
-                self.engine.state = EngineState::ShuttingDown;
-                event_loop.exit();
-            }
-
-            WindowEvent::SurfaceResized(new_size) => {
-                self.engine.handle_surface_resized(new_size);
-            }
-
-            WindowEvent::Moved(_) => {
-                debug!(target: "gearx::engine", "Window moved");
-            }
-
-            WindowEvent::RedrawRequested => {
-                self.engine.apply_pending_resize();
-
-                if !self.engine.minimized {
-                    // Poll gamepad BEFORE begin_frame so the
-                    // latest gilrs events contribute to the
-                    // current frame's `just_pressed` set.
-                    crate::engine::input::gamepad::poll_gamepad(
-                        &mut self.engine.input_state.gamepad,
-                    );
-
-                    // Reset frame-edge state (just_*, mouse delta, scroll)
-                    // before systems query the new frame.
-                    self.engine.input_state.begin_frame();
-                    self.engine.time.tick();
-                    self.engine
-                        .world
-                        .insert_resource(crate::engine::ecs::FrameTime(self.engine.time.delta_time));
-
-                    // Mirror the engine-side input state into the ECS
-                    // world resource so `Res<InputState>` systems see it.
-                    {
-                        let mut world_input = self
-                            .engine
-                            .world
-                            .resource_mut::<crate::engine::input::InputState>();
-                        *world_input = self.engine.input_state.clone();
-                    }
-
-                    self.engine.schedule.run(&mut self.engine.world);
-                    let dt = self.engine.time.delta_time;
-                    (self.frame_callback)(&mut self.engine, dt);
-
-                    // M2.6: mirror engine state into the global
-                    // panic-hook singleton so a crash reports the
-                    // most recent frame / entity / last-event info.
-                    self.engine.sync_last_engine_state();
-                }
-
-                if let Some(window) = &self.engine.window {
-                    window.request_redraw();
-                }
-            }
-
-            _ => {}
-        }
-    }
-
-    fn about_to_wait(&mut self, _event_loop: &dyn ActiveEventLoop) {
-        if let Some(window) = &self.engine.window {
-            window.request_redraw();
-        }
-    }
-}

@@ -1,14 +1,45 @@
 # PROJECT KNOWLEDGE BASE
 
-**Stack:** Rust, wgpu 23, winit 0.30, bevy_ecs 0.15, glam 0.30, ratatui 0.29, tokio 1
+## TOOL USAGE (MANDATORY — ALL AGENTS MUST FOLLOW)
+
+### Code Search: CodeGraph is the PRIMARY tool
+- **ALWAYS** call `codegraph_explore` FIRST for any codebase question
+- **NEVER** use Grep/Glob/Read as the first tool for code understanding
+- **ALWAYS** prefer codegraph tools over raw text search tools
+
+| Goal | Tool |
+|------|------|
+| "Where is X?", "How does X work?", "Show me the code for X" | `codegraph_explore(query=...)` ← PRIMARY |
+| "Find symbol named authService" | `codegraph_search(query="authService")` |
+| "What functions does X call?" | `codegraph_callees(symbol="X")` |
+| "What calls X?" | `codegraph_callers(symbol="X")` |
+| "What breaks if I change X?" | `codegraph_impact(symbol="X")` |
+| "Show the full body of X" (after explore) | `codegraph_node(symbol="X", includeCode=true)` |
+| "Show project file tree" | `codegraph_files(path="crates")` |
+| Fallback (only when codegraph returns nothing) | Grep / Glob / Read |
+
+### Decision Flow
+```
+1. codegraph_explore(query)       → try this first
+2. codegraph_search(query)        → if explore doesn't find it
+3. codegraph_node(symbol)         → if you need full body
+4. Grep / Glob / Read             → ONLY as last resort
+```
+
+### Index Maintenance (MANDATORY)
+- **BEFORE any codegraph query**, run `codegraph index` in project root to ensure fresh results
+- After significant code changes, always re-index: `codegraph index`
+- Stale index = wrong results. Never skip re-index.
+
+**Stack:** Rust, wgpu 29, winit 0.30, bevy_ecs 0.19-rc, glam 0.33, ratatui 0.30, tokio 1
 
 ## OVERVIEW
-Modern modular game engine in Rust — successor to GearX-Pro C++ engine. Single-crate workspace with a stable **kernel** (`engine::kernel`, `#![deny(unsafe_code)]`), hot-pluggable **modules** (`engine::modules::*`), and two consumer binaries (`gearx-demo`, `gearx-tui`). Feature-gated optional subsystems (profiler, audio, physics, agent-module, agent-runtime, agent-openai, agent-anthropic, agent-grpc, agent-dev, agent-dev-tui, agent-wasm). Agent is a first-class citizen — ECS Agents drive in-game behavior, dev-side TUI hosts interactive sessions.
+Modern modular game engine in Rust — successor to GearX-Pro C++ engine. Workspace with 6 crates: `gearx` (engine + editor + TUI), `gearx-kernel-types` (shared types), `gearx-sdk` (WASM SDK), `gearx-sdk-macros` (proc macros), `gearx-sdk-cli` (CLI tools), plus 7 examples (asteroids, sprite-demo, audio-demo, animated-sprite, tilemap-demo, text-demo, ui-demo). Stable **kernel** (`engine::kernel`, `#![deny(unsafe_code)]`), hot-pluggable **modules** (`engine::modules::*`), and two binaries: `gearx` (editor/game) and `gearx-tui` (dev TUI). Feature-gated optional subsystems (profiler, audio, physics, agent-*). Agent is a first-class citizen — ECS Agents drive in-game behavior, dev-side TUI hosts interactive sessions.
 
 ## CRITICAL QUIRKS
-- **protoc 路径**: `protoc\bin\protoc.exe`（项目根目录下）。构建 `agent-grpc` 或任何 tonic/prost 功能时必须将 `G:\Code\Rust-GearX\protoc\bin` 添加到 PATH，否则 tonic-build 会报错 `PROTOC not found`。
+- **protoc path**: `protoc\bin\protoc.exe`（项目根目录）。构建 `agent-grpc` 或任何 tonic/prost 功能时必须将此目录加入 PATH，否则 tonic-build 会报错 `PROTOC not found`。
 - **Cargo.toml `edition = "2021"`** — `rust-toolchain.toml` has a non-standard `edition = "2024"` that cargo ignores. Do NOT bump edition without testing.
-- **`EngineHost` IPC wire format**: 4-byte big-endian length-prefixed JSON frames over `IpcChannel`; commands are `HostCommand`, events are `HostEvent` (tagged-enum serde form `{"type": "...", ...}`). See `src/engine/agent/dev/protocol.rs`.
+- **`EngineHost` IPC wire format**: 4-byte big-endian length-prefixed JSON frames over `IpcChannel`; commands are `HostCommand`, events are `HostEvent` (tagged-enum serde form `{"type": "...", ...}`). See `crates/gearx/src/engine/agent/dev/protocol.rs`.
 - **Kernel/Modules split**: `engine::kernel` holds stable traits + zero deps on impl details; `engine::modules::*` holds every concrete `impl Module` behind a feature gate.
 - **`#![deny(unsafe_code)]` in `engine::kernel`** — opaque pointers are stored as `usize` (address) and cast back inside the runtime's `unsafe` blocks.
 - **Agent state machine**: `Idle → Thinking → Acting → Cooldown`, controlled by `DecisionTicket` so LLM calls never block the main loop.
@@ -18,26 +49,34 @@ Modern modular game engine in Rust — successor to GearX-Pro C++ engine. Single
 ```bash
 # Build
 cargo build
-cargo build --release                                      # LTO + strip
+cargo build --release                    # LTO + strip
 
-# Run demo
-cargo run --bin gearx-demo                                 # No agent features
-cargo run --features agent-openai --bin gearx-demo         # Real OpenAI backend
-cargo run --features agent-dev --bin gearx-demo            # Spawns EngineHost on random port
+# Run binaries
+cargo run --bin gearx                     # Editor mode (default feature)
+cargo run --bin gearx -- --play scene     # Play mode, skip editor
+cargo run --bin gearx-tui -- --connect 127.0.0.1:PORT   # TUI (agent-dev-tui)
 
-# TUI — connect to EngineHost (agent-dev-tui required)
-cargo run --features agent-dev-tui --bin gearx-tui -- --connect 127.0.0.1:PORT
-$env:GEARX_ENGINE_HOST="127.0.0.1:PORT"; cargo run --features agent-dev-tui --bin gearx-tui
+# Run examples
+cargo run --example asteroids
+cargo run --example sprite-demo
+cargo run --example audio-demo
+cargo run --example animated-sprite
+cargo run --example tilemap-demo
+cargo run --example text-demo
+cargo run --example ui-demo
+cargo run --example resizable-demo
 
 # Tests — feature flags control which modules are tested
-cargo test                                                 # Default (core engine only)
-cargo test --features agent-module                         # Kernel + module system (Plan 0)
-cargo test --features agent-runtime                        # + AgentBundle / decision loop
-cargo test --features agent-dev,agent-openai,agent-anthropic   # Full agent stack (Plan 0–4)
-cargo test --features agent-dev-tui                        # + TUI E2E
-cargo test --features agent-wasm                           # WASM loader (Plan 5)
-cargo test --features agent-wasm --test wasm_e2e           # WASM E2E scan only
-cargo test --features agent-wasm,agent-dev,agent-openai,agent-anthropic   # Full stack (Plan 0–5)
+cargo test                                                  # Core engine only
+cargo test --features agent-module                          # Kernel + module system
+cargo test --features agent-runtime                         # + AgentBundle / decision loop
+cargo test --features agent-dev,agent-openai,agent-anthropic  # Full agent stack
+cargo test --features agent-dev-tui                         # + TUI E2E
+cargo test --features agent-wasm                            # WASM loader
+cargo test --features agent-wasm --test wasm_e2e            # WASM E2E scan only
+cargo test --features agent-wasm,agent-dev,agent-openai,agent-anthropic  # Full stack
+cargo test -p gearx-sdk                                     # SDK tests
+cargo test -p gearx-kernel-types                            # Kernel types tests
 
 # Lint
 cargo clippy --features agent-dev,agent-openai,agent-anthropic --lib --tests
@@ -46,68 +85,112 @@ cargo clippy --features agent-dev,agent-openai,agent-anthropic --lib --tests
 ## STRUCTURE
 ```
 gearx-pro/
-├── src/
-│   ├── engine/
-│   │   ├── kernel/                # Stable core (#![deny(unsafe_code)])
-│   │   │   ├── module.rs          # Module trait, ModuleRegistry, ModuleId, SemVer
-│   │   │   ├── platform/          # ipc, path, app_data, tty
-│   │   │   └── agent_core/        # LlmBackend, Tool, Message, LlmRequest/Response, memory, cassette
-│   │   ├── modules/               # Feature-gated impl-Module subsystems
-│   │   │   ├── agent_runtime/     # AgentBundle, AgentState, DecisionTicket, Trigger
-│   │   │   ├── openai_backend/    # OpenAI HTTP backend + retry + SSE
-│   │   │   ├── anthropic_backend/ # Anthropic Messages backend
-│   │   │   ├── ecs_bevy/          # Bevy ECS adapter (empty, doc-only)
-│   │   │   ├── render_wgpu/       # wgpu render adapter (empty, doc-only)
-│   │   │   ├── wasm_loader/       # WASM module loader (agent-wasm gate)
-│   │   │   └── noop_module/       # Reference/test module
-│   │   ├── agent/
-│   │   │   └── dev/               # EngineHost IPC + client/server + gRPC (agent-dev / agent-grpc gates)
-│   │   ├── render/                # wgpu graphics backend
-│   │   ├── core.rs                # GearXEngine: init, event loop, frame callback
-│   │   ├── window.rs              # winit window creation helper
-│   │   ├── ecs.rs                 # Transform, Camera, Mesh components + rotation_system
-│   │   ├── camera.rs              # Camera trait + Perspective/Orthographic impls
-│   │   ├── math.rs                # glam re-exports + helpers
-│   │   └── resource.rs            # ResourceManager + hot-reload via notify
-│   ├── bin/gearx_tui/             # Interactive TUI client (agent-dev-tui)
-│   ├── demo/                      # Demo binary: scene + agent loop + engine-host spawn
-│   ├── lib.rs                     # pub mod engine only
-│   └── main.rs                    # gearx-demo entry (noop_module smoke test + DemoApp)
-├── wit/                           # WIT contracts (gearx-host.wit, gearx-module.wit)
-├── shaders/                       # WGSL shader files (basic.wgsl, triangle.wgsl)
-└── tests/
-    └── wasm_e2e.rs                # WASM E2E: builds minimal wasm, scans, verifies registry
+├── crates/
+│   ├── gearx/                       # Main engine crate
+│   │   ├── src/
+│   │   │   ├── bin/
+│   │   │   │   ├── gearx/           # Editor binary (requires "editor" feature)
+│   │   │   │   │   └── main.rs
+│   │   │   │   └── gearx_tui/       # TUI remote debug binary (agent-dev-tui)
+│   │   │   │       └── main.rs
+│   │   │   ├── demo/                # Demo library module (agent_loop, scene, etc.)
+│   │   │   └── engine/
+│   │   │       ├── kernel/          # Stable core (#![deny(unsafe_code)])
+│   │   │       │   ├── mod.rs
+│   │   │       │   ├── module.rs    # Module trait, ModuleRegistry, ModuleManifest
+│   │   │       │   ├── platform/    # ipc, path, app_data, tty
+│   │   │       │   └── agent_core/  # LlmBackend, Tool, Message, memory, cassette
+│   │   │       ├── modules/         # Feature-gated impl-Module subsystems
+│   │   │       │   ├── agent_runtime/
+│   │   │       │   ├── openai_backend/
+│   │   │       │   ├── anthropic_backend/
+│   │   │       │   ├── ecs_bevy/
+│   │   │       │   ├── render_wgpu/
+│   │   │       │   ├── wasm_loader/
+│   │   │       │   └── noop_module/
+│   │   │       ├── agent/dev/       # EngineHost IPC + client/server + gRPC
+│   │   │       │   ├── protocol.rs, server.rs, client.rs, app.rs
+│   │   │       │   └── grpc/       # tonic skeleton (agent-grpc)
+│   │   │       ├── render/         # wgpu graphics backend
+│   │   │       ├── audio/          # Audio manager (kira)
+│   │   │       ├── physics/        # Physics (rapier2d)
+│   │   │       ├── ecs/            # ECS components + systems
+│   │   │       │   ├── components/ # sprite, slot, skill, state_machine, etc.
+│   │   │       │   └── systems/    # velocity, acceleration, aabb, lifetime
+│   │   │       ├── content/        # tilemap, text, font
+│   │   │       ├── ui/             # UI system (panel, button, label)
+│   │   │       ├── input/          # Input state, axis/button mapping, gamepad
+│   │   │       ├── scene/          # Scene save/load/migrate
+│   │   │       ├── editor/         # Editor app + mode
+│   │   │       ├── assets/         # glTF loader
+│   │   │       ├── core.rs         # GearXEngine: init, event loop, frame callback
+│   │   │       ├── ecs.rs          # Transform, Camera, Mesh components
+│   │   │       ├── camera.rs       # Camera trait + Perspective/Orthographic
+│   │   │       ├── math.rs         # glam re-exports + helpers
+│   │   │       ├── config.rs       # Engine configuration
+│   │   │       ├── error.rs        # Error types, panic hook
+│   │   │       ├── resource.rs     # ResourceManager + hot-reload
+│   │   │       └── window.rs       # winit window creation
+│   │   ├── tests/                  # End-to-end tests (19 files)
+│   │   └── build.rs
+│   ├── gearx-kernel-types/         # Shared types (ModuleId, SemVer, Permission, etc.)
+│   ├── gearx-sdk-macros/           # Proc macros (#[tool])
+│   ├── gearx-sdk/                  # WASM module authoring SDK
+│   └── gearx-sdk-cli/              # CLI tool for WASM module workflow
+├── examples/                       # 7 game examples + greeter_wasm
+│   ├── asteroids/
+│   ├── sprite-demo/
+│   ├── audio-demo/
+│   ├── animated-sprite/
+│   ├── tilemap-demo/
+│   ├── text-demo/
+│   ├── ui-demo/
+│   ├── resizable-demo/
+│   └── greeter_wasm/               # WASM module example (excluded from workspace)
+├── shaders/                        # WGSL shaders
+├── wit/                            # WIT contracts
+└── AGENTS.md
 ```
 
 ## WHERE TO LOOK
 | Task | Location | Notes |
 |------|----------|-------|
-| Engine init / game loop | `src/engine/core.rs` | GearXEngine struct, `run()` with winit event loop |
-| GPU backend | `src/engine/render/backend.rs` | wgpu device/surface setup, `RenderBackend` |
-| Pipeline builder | `src/engine/render/pipeline.rs` | `PipelineBuilder`, `BindGroupBuilder` |
-| GPU buffers | `src/engine/render/buffer.rs` | GpuBuffer, UniformBuffer, VertexBuffer, IndexBuffer |
-| Texture loading | `src/engine/render/texture.rs` | Texture, DepthTexture |
-| ECS components | `src/engine/ecs.rs` | TransformComponent, CameraComponent, MeshComponent |
-| Camera math | `src/engine/camera.rs` | PerspectiveCamera, OrthographicCamera, Camera trait |
-| Resource mgmt | `src/engine/resource.rs` | Caching, hot-reload callbacks via notify |
-| **Kernel: Module trait** | `src/engine/kernel/module.rs` | Module, ModuleId, SemVer, ModuleRegistry, HostEnv, ModuleManifest |
-| **Kernel: platform IPC** | `src/engine/kernel/platform/ipc.rs` | IpcChannel trait, TcpLoopbackChannel, IpcError |
-| **Kernel: agent core** | `src/engine/kernel/agent_core/` | LlmBackend, Tool, Message, LlmRequest/Response, transport, error, cassette, memory, prompt, perception |
-| **Agent runtime** | `src/engine/modules/agent_runtime/` | AgentBundle, AgentState, DecisionTicket, Trigger, Persona, EcsPerception |
-| **OpenAI backend** | `src/engine/modules/openai_backend/` | Auth, Endpoint, Protocol, Retry, HttpTransport — four-axis decomposition |
-| **Anthropic backend** | `src/engine/modules/anthropic_backend/` | Auth, Endpoint, Protocol, backend, replay cassettes |
-| **EngineHost protocol** | `src/engine/agent/dev/protocol.rs` | HostCommand/HostEvent enums + frame codec (length-prefixed JSON) |
-| **EngineHost server** | `src/engine/agent/dev/server.rs` | `HostState`, `serve()`, `dispatch()` |
-| **EngineHost client** | `src/engine/agent/dev/client.rs` | EngineHostClient (typed, buffered) |
-| **TUI app state** | `src/engine/agent/dev/app.rs` | App, TranscriptEntry, AppAction, pump |
-| **TUI binary** | `src/bin/gearx_tui/main.rs` | ratatui event loop, keymap, render |
-| **Demo entry** | `src/demo/mod.rs` | Agent smoke test + scene + engine-host spawn |
-| **Demo: EngineHost spawn** | `src/demo/engine_host.rs` | Builds HostState with MockBackend + EchoTool |
-| **WASM loader** | `src/engine/modules/wasm_loader/` | Manifest types, WasmInstance, WasmModule, WasmModuleLoader |
-| **WASM manifest** | `src/engine/modules/wasm_loader/manifest.rs` | WasmModuleManifest, CBOR codec, custom-section parser |
-| **gRPC transport** | `src/engine/agent/dev/grpc/` | tonic server/client skeleton (agent-grpc gate, in progress) |
-| **WIT contracts** | `wit/` | `gearx-host` / `gearx-module` WIT files (v0.2 component-model target) |
-| Adding optional features | `Cargo.toml` [features] | profiler, audio, physics, agent-* |
+| Engine init / game loop | `crates/gearx/src/engine/core.rs` | GearXEngine struct, `run()` with winit event loop |
+| GPU backend | `crates/gearx/src/engine/render/` | wgpu device/surface, pipeline, buffers, textures |
+| Sprite rendering | `crates/gearx/src/engine/render/sprite_*` | Sprite batcher + pipeline |
+| Animation | `crates/gearx/src/engine/render/animation.rs` | AnimationClip, AnimationPlayer |
+| Atlas system | `crates/gearx/src/engine/render/atlas.rs` | AtlasGpu, AtlasRegistry, AtlasRegion |
+| ECS components | `crates/gearx/src/engine/ecs/components/` | sprite, slot, skill, state_machine, pool, etc. |
+| ECS systems | `crates/gearx/src/engine/ecs/systems/` | velocity, acceleration, aabb, lifetime |
+| Camera | `crates/gearx/src/engine/camera.rs` | Camera trait + Perspective/Orthographic |
+| Input system | `crates/gearx/src/engine/input/` | InputState, axis/button mapping, gamepad |
+| UI system | `crates/gearx/src/engine/ui/` | UiPanel, UiButton, UiLabel, AppStateMachine |
+| Tilemap | `crates/gearx/src/engine/content/tilemap/` | Tile, TileLayer, Tilemap, chunk, render |
+| Text/font | `crates/gearx/src/engine/content/text/` + `font/` | TextComponent, font atlas |
+| Audio | `crates/gearx/src/engine/audio/` | AudioManager, loader, handle, systems |
+| Physics | `crates/gearx/src/engine/physics/` | Components, world, systems, schedule |
+| Scene save/load | `crates/gearx/src/engine/scene/` | Save, load, migrate, types |
+| Resource mgmt | `crates/gearx/src/engine/resource.rs` | Caching, hot-reload via notify |
+| **Kernel: Module trait** | `crates/gearx/src/engine/kernel/module.rs` | Module, ModuleRegistry, HostEnv |
+| **Kernel: platform IPC** | `crates/gearx/src/engine/kernel/platform/ipc.rs` | IpcChannel trait, TcpLoopbackChannel |
+| **Kernel: agent core** | `crates/gearx/src/engine/kernel/agent_core/` | LlmBackend, Tool, memory, cassette |
+| **Agent runtime** | `crates/gearx/src/engine/modules/agent_runtime/` | AgentBundle, AgentState, DecisionTicket |
+| **OpenAI backend** | `crates/gearx/src/engine/modules/openai_backend/` | Auth, Endpoint, Protocol, Retry, Transport |
+| **Anthropic backend** | `crates/gearx/src/engine/modules/anthropic_backend/` | Auth, Endpoint, Protocol, backend |
+| **EngineHost protocol** | `crates/gearx/src/engine/agent/dev/protocol.rs` | HostCommand/HostEvent, frame codec |
+| **EngineHost server** | `crates/gearx/src/engine/agent/dev/server.rs` | HostState, serve(), dispatch() |
+| **EngineHost client** | `crates/gearx/src/engine/agent/dev/client.rs` | EngineHostClient (typed, buffered) |
+| **TUI app state** | `crates/gearx/src/engine/agent/dev/app.rs` | App, TranscriptEntry, pump |
+| **TUI binary** | `crates/gearx/src/bin/gearx_tui/main.rs` | ratatui event loop, keymap, render |
+| **Editor binary** | `crates/gearx/src/bin/gearx/main.rs` | egui-based editor |
+| **Editor runtime** | `crates/gearx/src/engine/editor/` | EditorApp, EditorMode, Runtime |
+| **WASM loader** | `crates/gearx/src/engine/modules/wasm_loader/` | Manifest, WasmInstance, WasmModule, Loader |
+| **gRPC transport** | `crates/gearx/src/engine/agent/dev/grpc/` | tonic server/client skeleton (agent-grpc) |
+| **SDK (WASM authoring)** | `crates/gearx-sdk/` | Builder, host bindings, manifest, macros |
+| **SDK CLI** | `crates/gearx-sdk-cli/` | init, build, validate, install subcommands |
+| **Examples** | `examples/` | asteroids, sprite-demo, audio-demo, etc. |
+| Feature config | `crates/gearx/Cargo.toml` [features] | profiler, audio, physics, agent-*, editor |
+| Shared kernel types | `crates/gearx-kernel-types/` | ModuleId, Permission, SemVer, WasmModuleManifest |
 
 ## CONVENTIONS
 - `anyhow::Result` for fallible functions; `thiserror` for library errors
@@ -129,10 +212,10 @@ gearx-pro/
 - **Recorded cassettes** (`cassette.rs` + `ReplayTransport`) — JSON fixtures for offline LLM tests
 - `EngineHost` is dev-side mirror of the runtime Agent — same Tool/Backend/Memory types, TUI-driven instead of ECS scheduler
 - **WASM module loader**: `*.wasm` files with `gearx.manifest` CBOR custom section = first-class `impl Module`. Permission gating by manifest; v0.1 uses core wasm with WIT-aligned imports
-- `#[allow(dead_code)]` accepted in `demo.rs` for `texture` field
+- `gearx-sdk` WASM modules: `#[tool]` macro exports Rust fn as C-ABI export; `manifest.toml` declares id/version/permissions/tools/deps; `build.rs` injects manifest as custom section via `gearx_sdk::builder`
 
 ## INSTRUCTION FILES
-- **`src/engine/AGENTS.md`** — engine module-specific guidance (ECS systems, render patterns, camera traits). Reference for engine internals.
+- **`crates/gearx/src/engine/AGENTS.md`** — engine module-specific guidance (ECS systems, render patterns, camera traits). Reference for engine internals.
 
 ## PLAN ROADMAP
 | Plan | Status | Description |
@@ -152,12 +235,15 @@ gearx-pro/
 - `unsafe impl Send/Sync` forbidden in `engine::kernel` — use `usize` addresses
 - `bevy_ecs` `#[derive(Component)]` works on enums — don't replace with structs needlessly
 - No ECS query in engine core — `run()` callback responsible for world access
-- `schedule.add_systems(rotation_system)` registered in `demo.rs`, not in engine core
+- `schedule.add_systems(rotation_system)` registered in `demo/scene.rs`, not in engine core
 - GPU adapter selection: `HighPerformance`, no fallback
 
 ## TESTING NOTES
 - Feature flags gate module availability — tests for a specific module require that feature
-- WASM E2E test (`tests/wasm_e2e.rs`) builds minimal wasm from `wasm_encoder`, injects manifest, scans via `WasmModuleLoader`
+- E2E test files live in `crates/gearx/tests/` (19 files covering audio, content, ecs, editor, engine integration, glTF, gRPC, input, physics, pool, render, scene, SDK, skill, slot, state_machine, UI, wasm)
+- WASM E2E test (`crates/gearx/tests/wasm_e2e.rs`) builds minimal wasm from `wasm_encoder`, injects manifest, scans via `WasmModuleLoader`
+- SDK tests: `cargo test -p gearx-sdk` (builder inject/read-back, manifest builder/parse)
+- Kernel types tests: `cargo test -p gearx-kernel-types` (ModuleId, SemVer, Permission, WasmModuleManifest)
 - Cassette fixtures for offline LLM tests in `tests/fixtures/cassettes/` (`.bin` gitignored)
 - `assets/textures/` expected at runtime
 - `tempfile` for WASM test temp directories
