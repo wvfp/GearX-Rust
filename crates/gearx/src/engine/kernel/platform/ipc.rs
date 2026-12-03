@@ -9,8 +9,10 @@ use tokio::sync::Mutex;
 
 #[derive(Debug, Error)]
 pub enum IpcError {
-    #[error("io: {0}")] Io(#[from] std::io::Error),
-    #[error("connection closed")] Closed,
+    #[error("io: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("connection closed")]
+    Closed,
 }
 
 #[async_trait]
@@ -27,9 +29,14 @@ pub struct TcpLoopbackChannel {
 impl TcpLoopbackChannel {
     pub async fn connect(peer: SocketAddr) -> Result<Self, IpcError> {
         let stream = TcpStream::connect(peer).await?;
-        Ok(Self { stream: Mutex::new(Some(stream)), peer })
+        Ok(Self {
+            stream: Mutex::new(Some(stream)),
+            peer,
+        })
     }
-    pub fn peer(&self) -> SocketAddr { self.peer }
+    pub fn peer(&self) -> SocketAddr {
+        self.peer
+    }
 }
 
 #[async_trait]
@@ -46,14 +53,18 @@ impl IpcChannel for TcpLoopbackChannel {
         let stream = guard.as_mut().ok_or(IpcError::Closed)?;
         let mut buf = vec![0u8; 4096];
         let n = stream.read(&mut buf).await?;
-        if n == 0 { return Err(IpcError::Closed); }
+        if n == 0 {
+            return Err(IpcError::Closed);
+        }
         buf.truncate(n);
         Ok(buf)
     }
 }
 
 /// Helper to bind a TcpListener on an ephemeral port and return its address.
-pub async fn bind_loopback<A: ToSocketAddrs + Send>(addr: A) -> Result<(TcpListener, SocketAddr), IpcError> {
+pub async fn bind_loopback<A: ToSocketAddrs + Send>(
+    addr: A,
+) -> Result<(TcpListener, SocketAddr), IpcError> {
     let listener = TcpListener::bind(addr).await?;
     let local = listener.local_addr()?;
     Ok((listener, local))

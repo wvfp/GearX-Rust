@@ -4,14 +4,19 @@
 //! the *rapier API* is only available behind `cfg(feature = "physics")`.
 
 mod components;
+#[cfg(all(feature = "physics", feature = "agent-module"))]
+mod module;
 mod schedule;
 mod systems;
 mod world;
 
 pub use components::{Collider, ColliderShape, RigidBody, RigidBodyKind};
+#[cfg(all(feature = "physics", feature = "agent-module"))]
+pub use module::PhysicsModule;
 pub use schedule::physics_schedule;
 pub use systems::{
-    physics_init_world, physics_step, physics_sync_ecs_to_rapier, physics_sync_rapier_to_ecs,
+    physics_fixed_step, physics_init_world, physics_step, physics_sync_ecs_to_rapier,
+    physics_sync_rapier_to_ecs,
 };
 pub use world::{CollisionEvent, CollisionEvents, PhysicsHandle, PhysicsWorld, FIXED_DT};
 

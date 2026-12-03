@@ -5,18 +5,28 @@
 //! the model and produce `AppAction`s in response to inputs / events.
 
 use crate::engine::agent::dev::client::EngineHostClient;
-use crate::engine::agent::dev::protocol::{
-    AgentSummary, HostCommand, HostEvent, ToolSummary,
-};
+use crate::engine::agent::dev::protocol::{AgentSummary, HostCommand, HostEvent, ToolSummary};
 
 /// One entry in the visible transcript.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TranscriptEntry {
-    User { text: String },
-    Assistant { text: String },
-    ToolCall { name: String, args: serde_json::Value },
-    ToolResult { name: String, content: String },
-    System { text: String },
+    User {
+        text: String,
+    },
+    Assistant {
+        text: String,
+    },
+    ToolCall {
+        name: String,
+        args: serde_json::Value,
+    },
+    ToolResult {
+        name: String,
+        content: String,
+    },
+    System {
+        text: String,
+    },
 }
 
 /// Things the binary needs to do in response to model changes.
@@ -89,15 +99,18 @@ impl App {
                 vec![]
             }
             HostEvent::TextDelta { content } => {
-                self.transcript.push(TranscriptEntry::Assistant { text: content });
+                self.transcript
+                    .push(TranscriptEntry::Assistant { text: content });
                 vec![]
             }
             HostEvent::ToolCall { name, args, .. } => {
-                self.transcript.push(TranscriptEntry::ToolCall { name, args });
+                self.transcript
+                    .push(TranscriptEntry::ToolCall { name, args });
                 vec![]
             }
             HostEvent::ToolResult { name, content, .. } => {
-                self.transcript.push(TranscriptEntry::ToolResult { name, content });
+                self.transcript
+                    .push(TranscriptEntry::ToolResult { name, content });
                 vec![]
             }
             HostEvent::Done { reason } => {
@@ -108,7 +121,8 @@ impl App {
             HostEvent::Error { message } => {
                 self.in_flight = false;
                 self.status = format!("error: {message}");
-                self.transcript.push(TranscriptEntry::System { text: message });
+                self.transcript
+                    .push(TranscriptEntry::System { text: message });
                 vec![]
             }
             HostEvent::Bye => {
@@ -163,7 +177,8 @@ impl App {
             self.status = "no agent selected".into();
             return vec![];
         };
-        self.transcript.push(TranscriptEntry::User { text: text.clone() });
+        self.transcript
+            .push(TranscriptEntry::User { text: text.clone() });
         self.input.clear();
         self.in_flight = true;
         self.status = format!("→ {}", agent.id);
@@ -262,8 +277,14 @@ mod tests {
         let mut app = App::new();
         let actions = app.bootstrap();
         assert_eq!(actions.len(), 2);
-        assert!(matches!(actions[0], AppAction::Send(HostCommand::ListAgents)));
-        assert!(matches!(actions[1], AppAction::Send(HostCommand::ListTools)));
+        assert!(matches!(
+            actions[0],
+            AppAction::Send(HostCommand::ListAgents)
+        ));
+        assert!(matches!(
+            actions[1],
+            AppAction::Send(HostCommand::ListTools)
+        ));
     }
 
     #[test]
@@ -291,7 +312,9 @@ mod tests {
     #[test]
     fn text_delta_appends_assistant_entry() {
         let mut app = App::new();
-        let _ = app.on_host_event(HostEvent::TextDelta { content: "hi".into() });
+        let _ = app.on_host_event(HostEvent::TextDelta {
+            content: "hi".into(),
+        });
         let last = app.transcript.last().unwrap();
         assert_eq!(*last, TranscriptEntry::Assistant { text: "hi".into() });
     }
@@ -311,15 +334,23 @@ mod tests {
             content: "out".into(),
         });
         assert_eq!(app.transcript.len(), before + 2);
-        assert!(matches!(app.transcript[before], TranscriptEntry::ToolCall { .. }));
-        assert!(matches!(app.transcript[before + 1], TranscriptEntry::ToolResult { .. }));
+        assert!(matches!(
+            app.transcript[before],
+            TranscriptEntry::ToolCall { .. }
+        ));
+        assert!(matches!(
+            app.transcript[before + 1],
+            TranscriptEntry::ToolResult { .. }
+        ));
     }
 
     #[test]
     fn done_event_clears_in_flight() {
         let mut app = App::new();
         app.in_flight = true;
-        let _ = app.on_host_event(HostEvent::Done { reason: "stop".into() });
+        let _ = app.on_host_event(HostEvent::Done {
+            reason: "stop".into(),
+        });
         assert!(!app.in_flight);
         assert!(app.status.contains("stop"));
     }
@@ -328,9 +359,14 @@ mod tests {
     fn error_event_pushes_system_entry_and_clears_in_flight() {
         let mut app = App::new();
         app.in_flight = true;
-        let _ = app.on_host_event(HostEvent::Error { message: "boom".into() });
+        let _ = app.on_host_event(HostEvent::Error {
+            message: "boom".into(),
+        });
         assert!(!app.in_flight);
-        assert!(matches!(app.transcript.last().unwrap(), TranscriptEntry::System { .. }));
+        assert!(matches!(
+            app.transcript.last().unwrap(),
+            TranscriptEntry::System { .. }
+        ));
     }
 
     #[test]
@@ -360,8 +396,16 @@ mod tests {
     fn up_down_change_selected_agent() {
         let mut app = App::new();
         app.agents = vec![
-            AgentSummary { id: "a".into(), name: "A".into(), backstory: "".into() },
-            AgentSummary { id: "b".into(), name: "B".into(), backstory: "".into() },
+            AgentSummary {
+                id: "a".into(),
+                name: "A".into(),
+                backstory: "".into(),
+            },
+            AgentSummary {
+                id: "b".into(),
+                name: "B".into(),
+                backstory: "".into(),
+            },
         ];
         let _ = app.on_key("down");
         assert_eq!(app.selected_agent, 1);
@@ -392,7 +436,9 @@ mod tests {
             other => panic!("expected Prompt, got {other:?}"),
         }
         // The user message was also pushed to the transcript.
-        assert!(matches!(app.transcript.last().unwrap(), TranscriptEntry::User { text } if text == "hi"));
+        assert!(
+            matches!(app.transcript.last().unwrap(), TranscriptEntry::User { text } if text == "hi")
+        );
     }
 
     #[test]
@@ -432,20 +478,40 @@ mod tests {
         // Turn 1
         app.input = "hi".into();
         let _ = app.on_key("enter");
-        let _ = app.on_host_event(HostEvent::TextDelta { content: "hello".into() });
-        let _ = app.on_host_event(HostEvent::Done { reason: "stop".into() });
+        let _ = app.on_host_event(HostEvent::TextDelta {
+            content: "hello".into(),
+        });
+        let _ = app.on_host_event(HostEvent::Done {
+            reason: "stop".into(),
+        });
 
         // Turn 2
         app.input = "bye".into();
         let _ = app.on_key("enter");
-        let _ = app.on_host_event(HostEvent::TextDelta { content: "see ya".into() });
-        let _ = app.on_host_event(HostEvent::Done { reason: "stop".into() });
+        let _ = app.on_host_event(HostEvent::TextDelta {
+            content: "see ya".into(),
+        });
+        let _ = app.on_host_event(HostEvent::Done {
+            reason: "stop".into(),
+        });
 
         // 4 user/assistant entries appended after `before`.
         assert_eq!(app.transcript.len(), before + 4);
-        assert!(matches!(app.transcript[before], TranscriptEntry::User { .. }));
-        assert!(matches!(app.transcript[before + 1], TranscriptEntry::Assistant { .. }));
-        assert!(matches!(app.transcript[before + 2], TranscriptEntry::User { .. }));
-        assert!(matches!(app.transcript[before + 3], TranscriptEntry::Assistant { .. }));
+        assert!(matches!(
+            app.transcript[before],
+            TranscriptEntry::User { .. }
+        ));
+        assert!(matches!(
+            app.transcript[before + 1],
+            TranscriptEntry::Assistant { .. }
+        ));
+        assert!(matches!(
+            app.transcript[before + 2],
+            TranscriptEntry::User { .. }
+        ));
+        assert!(matches!(
+            app.transcript[before + 3],
+            TranscriptEntry::Assistant { .. }
+        ));
     }
 }

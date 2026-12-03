@@ -99,14 +99,14 @@ fn spin_system_advances_rotation() {
     let (mut world, _) = spawn_initial_world(0);
     let mut schedule = asteroid_schedule();
     let before = {
-        let mut q = world
-            .query_filtered::<&TransformComponent, bevy_ecs::query::With<LifetimeComponent>>();
+        let mut q =
+            world.query_filtered::<&TransformComponent, bevy_ecs::query::With<LifetimeComponent>>();
         q.iter(&world).next().unwrap().rotation
     };
     schedule.run(&mut world);
     let after = {
-        let mut q = world
-            .query_filtered::<&TransformComponent, bevy_ecs::query::With<LifetimeComponent>>();
+        let mut q =
+            world.query_filtered::<&TransformComponent, bevy_ecs::query::With<LifetimeComponent>>();
         q.iter(&world).next().unwrap().rotation
     };
     assert_ne!(before, after, "asteroid should have rotated");

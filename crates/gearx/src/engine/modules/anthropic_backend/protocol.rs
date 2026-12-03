@@ -35,9 +35,18 @@ pub enum AnthropicMessage {
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AnthropicContent {
-    Text { text: String },
-    ToolUse { id: String, name: String, input: serde_json::Value },
-    ToolResult { tool_use_id: String, content: String },
+    Text {
+        text: String,
+    },
+    ToolUse {
+        id: String,
+        name: String,
+        input: serde_json::Value,
+    },
+    ToolResult {
+        tool_use_id: String,
+        content: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -55,9 +64,13 @@ impl AnthropicBody {
         for m in &req.messages {
             match m.role.as_str() {
                 "system" => system = Some(m.content.clone()),
-                "user" => messages.push(AnthropicMessage::User { content: m.content.clone() }),
+                "user" => messages.push(AnthropicMessage::User {
+                    content: m.content.clone(),
+                }),
                 "assistant" => messages.push(AnthropicMessage::Assistant {
-                    content: vec![AnthropicContent::Text { text: m.content.clone() }],
+                    content: vec![AnthropicContent::Text {
+                        text: m.content.clone(),
+                    }],
                 }),
                 "tool" => {
                     // Anthropic expects tool_result blocks inside a user message.
@@ -69,7 +82,9 @@ impl AnthropicBody {
                 other => {
                     // Best-effort fallback: treat as user.
                     let _ = other;
-                    messages.push(AnthropicMessage::User { content: m.content.clone() });
+                    messages.push(AnthropicMessage::User {
+                        content: m.content.clone(),
+                    });
                 }
             }
         }
@@ -80,13 +95,20 @@ impl AnthropicBody {
                 tools_json
                     .iter()
                     .map(|t| AnthropicTool {
-                        name: t.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                        name: t
+                            .get("name")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string(),
                         description: t
                             .get("description")
                             .and_then(|v| v.as_str())
                             .unwrap_or("")
                             .to_string(),
-                        input_schema: t.get("parameters").cloned().unwrap_or(serde_json::json!({})),
+                        input_schema: t
+                            .get("parameters")
+                            .cloned()
+                            .unwrap_or(serde_json::json!({})),
                     })
                     .collect(),
             )
@@ -152,7 +174,9 @@ pub struct AnthropicAccumulator {
 }
 
 impl AnthropicAccumulator {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
 
     /// Apply a single Anthropic event. Returns the final `LlmResponse` when
     /// the stream emits `message_stop`.
@@ -210,7 +234,11 @@ impl AnthropicAccumulator {
                 name: t.name.clone(),
                 args: serde_json::from_str(&t.input_json)
                     .unwrap_or(serde_json::Value::String(t.input_json.clone())),
-                id: if t.id.is_empty() { None } else { Some(t.id.clone()) },
+                id: if t.id.is_empty() {
+                    None
+                } else {
+                    Some(t.id.clone())
+                },
             })
             .collect();
         LlmResponse {

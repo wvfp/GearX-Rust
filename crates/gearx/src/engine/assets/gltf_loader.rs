@@ -77,8 +77,8 @@ impl std::fmt::Debug for LoadedGltf {
 // ============== Loader (entry points) ==============
 
 pub fn parse_gltf(name: &str, bytes: &[u8]) -> Result<ParsedGltf> {
-    let (gltf_doc, buffers, _images) = gltf::import_slice(bytes)
-        .map_err(|e| anyhow!("gltf import failed: {e}"))?;
+    let (gltf_doc, buffers, _images) =
+        gltf::import_slice(bytes).map_err(|e| anyhow!("gltf import failed: {e}"))?;
 
     let mut textures = Vec::new();
     for img in gltf_doc.images() {
@@ -104,15 +104,8 @@ pub fn parse_gltf(name: &str, bytes: &[u8]) -> Result<ParsedGltf> {
     for mat in gltf_doc.materials() {
         let pbr = mat.pbr_metallic_roughness();
         let base_color = pbr.base_color_factor();
-        let base_color_factor = [
-            base_color[0],
-            base_color[1],
-            base_color[2],
-            base_color[3],
-        ];
-        let base_color_texture_index = pbr
-            .base_color_texture()
-            .map(|info| info.texture().index());
+        let base_color_factor = [base_color[0], base_color[1], base_color[2], base_color[3]];
+        let base_color_texture_index = pbr.base_color_texture().map(|info| info.texture().index());
         materials.push(ParsedMaterial {
             name: mat.name().unwrap_or("").to_string(),
             base_color_factor,

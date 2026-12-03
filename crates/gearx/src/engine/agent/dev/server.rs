@@ -36,7 +36,11 @@ pub struct HostState {
 }
 
 impl HostState {
-    pub fn new(backends: BackendRegistry, tool_registry: ToolRegistry, default_model: impl Into<String>) -> Self {
+    pub fn new(
+        backends: BackendRegistry,
+        tool_registry: ToolRegistry,
+        default_model: impl Into<String>,
+    ) -> Self {
         Self {
             agents: Vec::new(),
             tools: Vec::new(),
@@ -65,11 +69,7 @@ impl HostState {
     /// server and (future) gRPC server. Transports should spawn this method
     /// on a background task and consume the channel to serialize events
     /// onto their own wire format.
-    pub async fn dispatch(
-        &self,
-        cmd: HostCommand,
-        tx: mpsc::Sender<HostEvent>,
-    ) {
+    pub async fn dispatch(&self, cmd: HostCommand, tx: mpsc::Sender<HostEvent>) {
         match cmd {
             HostCommand::ListAgents => {
                 let _ = tx
@@ -108,12 +108,7 @@ impl HostState {
     ///
     /// History is updated so the next prompt for the same agent sees the
     /// (user, assistant, tool_result) tuples.
-    async fn run_prompt(
-        &self,
-        agent_id: String,
-        text: String,
-        tx: mpsc::Sender<HostEvent>,
-    ) {
+    async fn run_prompt(&self, agent_id: String, text: String, tx: mpsc::Sender<HostEvent>) {
         // Resolve a backend. We always use the *current default* so the user
         // can swap implementations (mock vs real) without restarting the host.
         let backend = match self.backends.current_default() {
@@ -204,8 +199,8 @@ impl HostState {
             match self.tool_registry.get(&call.name) {
                 Some(tool) => match tool.invoke_json(call.args.clone()) {
                     Ok(out) => {
-                        let content = serde_json::to_string(&out)
-                            .unwrap_or_else(|_| "<unprintable>".into());
+                        let content =
+                            serde_json::to_string(&out).unwrap_or_else(|_| "<unprintable>".into());
                         let _ = tx
                             .send(HostEvent::ToolResult {
                                 id: id.clone(),
@@ -226,11 +221,7 @@ impl HostState {
                             })
                             .await;
                         events_pushed += 1;
-                        tool_results.push((
-                            id,
-                            call.name.clone(),
-                            serde_json::Value::String(msg),
-                        ));
+                        tool_results.push((id, call.name.clone(), serde_json::Value::String(msg)));
                     }
                 },
                 None => {
@@ -243,11 +234,7 @@ impl HostState {
                         })
                         .await;
                     events_pushed += 1;
-                    tool_results.push((
-                        id,
-                        call.name.clone(),
-                        serde_json::Value::String(msg),
-                    ));
+                    tool_results.push((id, call.name.clone(), serde_json::Value::String(msg)));
                 }
             }
         }
@@ -279,8 +266,8 @@ impl HostState {
                     ),
                 });
                 for (id, _name, out) in &tool_results {
-                    let content = serde_json::to_string(out)
-                        .unwrap_or_else(|_| "<unprintable>".into());
+                    let content =
+                        serde_json::to_string(out).unwrap_or_else(|_| "<unprintable>".into());
                     h.entry(agent_id.clone()).or_default().push(Message {
                         role: "tool".into(),
                         content,
@@ -330,8 +317,7 @@ pub async fn serve(listener: TcpListener, state: Arc<HostState>) -> Result<(), I
                 // a close-the-loop condition for the inner parser.
                 Err(_) => break,
             };
-            let cmd: HostCommand = serde_json::from_value(value)
-                .map_err(|_| IpcError::Closed)?;
+            let cmd: HostCommand = serde_json::from_value(value).map_err(|_| IpcError::Closed)?;
 
             // Drive the command through the shared `HostState::dispatch`
             // core. The dispatch task is spawned so events stream as
@@ -348,9 +334,7 @@ pub async fn serve(listener: TcpListener, state: Arc<HostState>) -> Result<(), I
             // command ends when the spawned task drops its `tx`.
             while let Some(event) = rx.recv().await {
                 let is_bye = matches!(event, HostEvent::Bye);
-                let frame = encode_frame(
-                    &serde_json::to_value(&event).expect("serialize event"),
-                );
+                let frame = encode_frame(&serde_json::to_value(&event).expect("serialize event"));
                 stream.write_all(&frame).await?;
                 stream.flush().await?;
                 if is_bye {
@@ -413,11 +397,7 @@ mod tests {
     async fn list_agents_returns_empty_items() {
         let addr = spawn_server(empty_state()).await;
         let mut s = TcpStream::connect(addr).await.unwrap();
-        write_frame(
-            &mut s,
-            &serde_json::json!({"type": "list_agents"}),
-        )
-        .await;
+        write_frame(&mut s, &serde_json::json!({"type": "list_agents"})).await;
         let v = read_frame(&mut s).await;
         assert_eq!(v["type"], "agents");
         assert!(v["items"].as_array().unwrap().is_empty());
@@ -467,16 +447,15 @@ mod tests {
     async fn reset_clears_history_and_replies_done() {
         let state = empty_state();
         // Seed a history entry.
-        state
-            .histories
-            .lock()
-            .await
-            .insert("guide".into(), vec![Message {
+        state.histories.lock().await.insert(
+            "guide".into(),
+            vec![Message {
                 role: "user".into(),
                 content: "hi".into(),
                 tool_call_id: None,
                 name: None,
-            }]);
+            }],
+        );
         let addr = spawn_server(state.clone()).await;
         let mut s = TcpStream::connect(addr).await.unwrap();
         write_frame(
@@ -499,13 +478,10 @@ mod tests {
         assert_eq!(v["type"], "bye");
         // The server should have closed; a subsequent read returns 0 bytes.
         let mut buf = [0u8; 1];
-        let n = tokio::time::timeout(
-            std::time::Duration::from_millis(200),
-            s.read(&mut buf),
-        )
-        .await
-        .expect("server closed within 200ms")
-        .expect("no io error");
+        let n = tokio::time::timeout(std::time::Duration::from_millis(200), s.read(&mut buf))
+            .await
+            .expect("server closed within 200ms")
+            .expect("no io error");
         assert_eq!(n, 0);
     }
 
@@ -558,9 +534,13 @@ mod tests {
         // tool_call; the server emits `TextDelta` (empty skipped) →
         // `ToolCall` → `ToolResult` → `Done("tool_calls")`.
         #[derive(serde::Deserialize)]
-        struct EchoArgs { message: String }
+        struct EchoArgs {
+            message: String,
+        }
         #[derive(serde::Serialize)]
-        struct EchoOut { echoed: String }
+        struct EchoOut {
+            echoed: String,
+        }
 
         let mock: Arc<MockBackend> = Arc::new(MockBackend::new(vec![LlmResponse {
             content: String::new(),
@@ -579,7 +559,11 @@ mod tests {
             "echo back",
             Permission::ReadSource,
             serde_json::json!({"type": "object"}),
-            |args: EchoArgs| Ok(EchoOut { echoed: format!("echo:{}", args.message) }),
+            |args: EchoArgs| {
+                Ok(EchoOut {
+                    echoed: format!("echo:{}", args.message),
+                })
+            },
         );
 
         let state = Arc::new(HostState::new(backends, tools, "mock"));
@@ -615,13 +599,10 @@ mod tests {
         write_frame(&mut s, &serde_json::json!({"type": "no_such"})).await;
         // The server should close the connection.
         let mut buf = [0u8; 1];
-        let n = tokio::time::timeout(
-            std::time::Duration::from_millis(200),
-            s.read(&mut buf),
-        )
-        .await
-        .expect("server closed within 200ms")
-        .expect("no io error");
+        let n = tokio::time::timeout(std::time::Duration::from_millis(200), s.read(&mut buf))
+            .await
+            .expect("server closed within 200ms")
+            .expect("no io error");
         assert_eq!(n, 0);
     }
 
@@ -645,9 +626,13 @@ mod tests {
         use crate::engine::kernel::platform::ipc::TcpLoopbackChannel;
 
         #[derive(serde::Deserialize)]
-        struct EchoArgs { message: String }
+        struct EchoArgs {
+            message: String,
+        }
         #[derive(serde::Serialize)]
-        struct EchoOut { echoed: String }
+        struct EchoOut {
+            echoed: String,
+        }
 
         // MockBackend scripts two responses: one tool_call, one plain text.
         let mock: Arc<MockBackend> = Arc::new(MockBackend::new(vec![
@@ -673,7 +658,11 @@ mod tests {
             "echo back",
             Permission::ReadSource,
             serde_json::json!({"type": "object"}),
-            |args: EchoArgs| Ok(EchoOut { echoed: format!("echo:{}", args.message) }),
+            |args: EchoArgs| {
+                Ok(EchoOut {
+                    echoed: format!("echo:{}", args.message),
+                })
+            },
         );
 
         let mut state = HostState::new(backends, tools, "mock");
@@ -757,7 +746,9 @@ mod tests {
 
         // Reset → Done(reset).
         client
-            .send_command(HostCommand::Reset { agent_id: "guide".into() })
+            .send_command(HostCommand::Reset {
+                agent_id: "guide".into(),
+            })
             .await
             .unwrap();
         let ev = client.recv_event().await.unwrap();
@@ -770,7 +761,11 @@ mod tests {
     }
 
     #[derive(serde::Deserialize)]
-    struct EchoArgs { message: String }
+    struct EchoArgs {
+        message: String,
+    }
     #[derive(serde::Serialize)]
-    struct EchoOut { echoed: String }
+    struct EchoOut {
+        echoed: String,
+    }
 }

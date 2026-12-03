@@ -69,12 +69,17 @@ impl SpriteDemoState {
     pub fn render_frame(
         &self,
         world: &mut World,
+        device: &wgpu::Device,
         view: &wgpu::TextureView,
         encoder: &mut wgpu::CommandEncoder,
         queue: &wgpu::Queue,
     ) {
         // Snapshot sprites while the world borrow is exclusive.
         let sprites = gearx::engine::render::collect_sprites(world);
+        let atlas = world
+            .get_resource::<gearx::engine::render::AtlasRegistry>()
+            .expect("spawn_world installs an AtlasRegistry");
+        self.pipeline.prepare_atlases(device, queue, atlas);
 
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("sprite_demo_pass"),
@@ -99,6 +104,7 @@ impl SpriteDemoState {
             queue,
             &mut pass,
             &self.pipeline,
+            atlas,
         );
         // pass drops here, recording its draw commands into `encoder`.
     }
@@ -108,6 +114,7 @@ impl SpriteDemoState {
 /// stays put, and a blue square that bounces up and down.
 pub fn spawn_world() -> World {
     let mut world = World::new();
+    world.insert_resource(gearx::engine::render::AtlasRegistry::default());
     world.spawn(
         SpriteComponent::solid(Vec2::new(-1.5, 0.0), Vec2::new(1.0, 1.0), [0.9, 0.2, 0.2])
             .with_z(0.0),
@@ -126,7 +133,11 @@ pub fn tick_sprites(world: &mut World, spawn_time: std::time::Instant) {
     let t = spawn_time.elapsed().as_secs_f32();
     // Bouncing: triangle wave, period 2s, amplitude 1.5 world units.
     let phase = (t * 1.0).fract();
-    let triangle = if phase < 0.5 { phase * 2.0 } else { 2.0 - phase * 2.0 };
+    let triangle = if phase < 0.5 {
+        phase * 2.0
+    } else {
+        2.0 - phase * 2.0
+    };
     let y = (triangle - 0.5) * 3.0; // [-1.5, 1.5]
 
     // Find the blue sprite (z_order 0.5) and update its position.
@@ -191,7 +202,10 @@ mod tests {
         // Advance time to a phase where the bouncing sprite is
         // definitely not at y=0.
         std::thread::sleep(std::time::Duration::from_millis(100));
-        tick_sprites(&mut world, std::time::Instant::now() - std::time::Duration::from_millis(750));
+        tick_sprites(
+            &mut world,
+            std::time::Instant::now() - std::time::Duration::from_millis(750),
+        );
 
         let red_y_after = {
             let mut q = world.query::<&SpriteComponent>();

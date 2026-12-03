@@ -57,8 +57,7 @@ pub struct StateMachine<S> {
 // pick for a derive-`Component` struct of the same shape; v0.1 has
 // no reason to force `SparseSet` for the kernel-defined state.
 impl<S: Component> Component for StateMachine<S> {
-    const STORAGE_TYPE: bevy_ecs::component::StorageType =
-        bevy_ecs::component::StorageType::Table;
+    const STORAGE_TYPE: bevy_ecs::component::StorageType = bevy_ecs::component::StorageType::Table;
     type Mutability = bevy_ecs::component::Mutable;
 }
 

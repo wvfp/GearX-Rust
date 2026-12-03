@@ -54,11 +54,10 @@ async fn main() -> anyhow::Result<()> {
     // Bootstrap: ask the host for the initial Agents + Tools lists.
     {
         let c = client.lock().await;
-        for action in vec![
-            HostCommand::ListAgents,
-            HostCommand::ListTools,
-        ] {
-            c.send_command(action).await.context("send bootstrap command")?;
+        for action in vec![HostCommand::ListAgents, HostCommand::ListTools] {
+            c.send_command(action)
+                .await
+                .context("send bootstrap command")?;
         }
     }
 
@@ -107,9 +106,7 @@ async fn run_loop(
                             match action {
                                 AppAction::Send(cmd) => {
                                     let c = client.lock().await;
-                                    c.send_command(cmd)
-                                        .await
-                                        .context("send command")?;
+                                    c.send_command(cmd).await.context("send command")?;
                                 }
                                 AppAction::Quit => return Ok(()),
                             }
@@ -130,7 +127,12 @@ fn setup_terminal() -> anyhow::Result<Term> {
 
 fn restore_terminal(term: &mut Term) -> anyhow::Result<()> {
     disable_raw_mode().ok();
-    execute!(term.backend_mut(), LeaveAlternateScreen, DisableMouseCapture).ok();
+    execute!(
+        term.backend_mut(),
+        LeaveAlternateScreen,
+        DisableMouseCapture
+    )
+    .ok();
     term.show_cursor().ok();
     Ok(())
 }
@@ -179,9 +181,9 @@ fn render(f: &mut ratatui::Frame, app: &App) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(3),  // status
+            Constraint::Length(3), // status
             Constraint::Min(5),    // main split
-            Constraint::Length(3),  // input
+            Constraint::Length(3), // input
         ])
         .split(f.area());
 
@@ -235,8 +237,11 @@ fn render_sidebar(f: &mut ratatui::Frame, app: &App, area: Rect) {
             ListItem::new(line)
         })
         .collect();
-    let agents = List::new(agent_items)
-        .block(Block::default().borders(Borders::ALL).title(" agents (↑/↓) "));
+    let agents = List::new(agent_items).block(
+        Block::default()
+            .borders(Borders::ALL)
+            .title(" agents (↑/↓) "),
+    );
     f.render_widget(agents, chunks[0]);
 
     let tool_items: Vec<ListItem> = app
@@ -244,8 +249,8 @@ fn render_sidebar(f: &mut ratatui::Frame, app: &App, area: Rect) {
         .iter()
         .map(|t| ListItem::new(Line::from(t.name.clone())))
         .collect();
-    let tools = List::new(tool_items)
-        .block(Block::default().borders(Borders::ALL).title(" tools "));
+    let tools =
+        List::new(tool_items).block(Block::default().borders(Borders::ALL).title(" tools "));
     f.render_widget(tools, chunks[1]);
 }
 
@@ -294,7 +299,11 @@ fn render_transcript(f: &mut ratatui::Frame, app: &App, area: Rect) {
 }
 
 fn render_input(f: &mut ratatui::Frame, app: &App, area: Rect) {
-    let title = if app.in_flight { " input (busy) " } else { " input " };
+    let title = if app.in_flight {
+        " input (busy) "
+    } else {
+        " input "
+    };
     let p = Paragraph::new(app.input.as_str())
         .block(Block::default().borders(Borders::ALL).title(title))
         .style(Style::default().fg(Color::White));

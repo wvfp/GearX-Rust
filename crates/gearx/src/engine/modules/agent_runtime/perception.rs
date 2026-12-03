@@ -45,7 +45,11 @@ impl Default for Perception {
 pub struct EcsPerception;
 
 impl EcsPerception {
-    pub fn snapshot(agent_id: AgentId, position: Option<Vec3>, world_summary: impl Into<String>) -> Perception {
+    pub fn snapshot(
+        agent_id: AgentId,
+        position: Option<Vec3>,
+        world_summary: impl Into<String>,
+    ) -> Perception {
         Perception {
             agent_id,
             position,

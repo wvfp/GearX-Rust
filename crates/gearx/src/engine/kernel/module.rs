@@ -27,10 +27,10 @@ use std::sync::Arc;
 use thiserror::Error;
 use tracing::Span;
 
-use crate::engine::kernel::agent_core::tool::ToolRegistry;
-use crate::engine::kernel::agent_core::memory::MemoryStore;
 use crate::engine::kernel::agent_core::backend::BackendRegistry;
+use crate::engine::kernel::agent_core::memory::MemoryStore;
 use crate::engine::kernel::agent_core::prompt::PromptRegistry;
+use crate::engine::kernel::agent_core::tool::ToolRegistry;
 
 // ---------------------------------------------------------------------------
 // ModuleManifest
@@ -85,6 +85,13 @@ pub trait Module: Send + Sync {
     fn manifest(&self) -> &ModuleManifest;
     fn install(&self, env: &mut HostEnv<'_>) -> Result<(), ModuleError>;
     fn uninstall(&self, env: &mut HostEnv<'_>) -> Result<(), ModuleError>;
+
+    /// Register systems / resources into the engine runtime.
+    ///
+    /// Default is a no-op so tool-only modules (WASM, LLM backends)
+    /// do not need to implement it. Subsystem modules use this to add
+    /// their systems to a specific [`FramePhase`](crate::engine::runtime::FramePhase).
+    fn register(&self, _builder: &mut crate::engine::runtime::RuntimeBuilder<'_>) {}
 }
 
 /// The context a Module sees during install/uninstall.
@@ -97,8 +104,9 @@ pub struct HostEnv<'a> {
     pub memory: &'a MemoryStore,
     pub prompt: &'a mut PromptRegistry,
     pub log: &'a Span,
-    /// World access (deferred to Plan 1; v0.1 we don't have a real World yet)
-    pub world_seed: u64,
+    /// Live engine world. `None` for tool-only hosts (e.g. the dev
+    /// server) that install modules without a runtime.
+    pub world: Option<&'a mut bevy_ecs::world::World>,
 }
 
 impl<'a> HostEnv<'a> {
@@ -109,7 +117,21 @@ impl<'a> HostEnv<'a> {
         prompt: &'a mut PromptRegistry,
         log: &'a Span,
     ) -> Self {
-        Self { tools, backends, memory, prompt, log, world_seed: 0 }
+        Self {
+            tools,
+            backends,
+            memory,
+            prompt,
+            log,
+            world: None,
+        }
+    }
+
+    /// Attach the runtime world so modules can spawn entities /
+    /// insert resources during install.
+    pub fn with_world(mut self, world: &'a mut bevy_ecs::world::World) -> Self {
+        self.world = Some(world);
+        self
     }
 }
 
@@ -127,21 +149,32 @@ struct InstalledModule {
 }
 
 impl Default for ModuleRegistry {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl ModuleRegistry {
-    pub fn new() -> Self { Self { modules: HashMap::new() } }
+    pub fn new() -> Self {
+        Self {
+            modules: HashMap::new(),
+        }
+    }
 
-    pub fn install(&mut self, m: Arc<dyn Module>, env: &mut HostEnv<'_>) -> Result<(), ModuleError> {
+    pub fn install(
+        &mut self,
+        m: Arc<dyn Module>,
+        env: &mut HostEnv<'_>,
+    ) -> Result<(), ModuleError> {
         let manifest = m.manifest().clone();
         let id = manifest.id.clone();
 
         // Verify dependencies are installed AND satisfy the declared range.
         for dep in &manifest.depends_on {
-            let installed = self.modules.get(&dep.id).ok_or_else(|| {
-                ModuleError::MissingDependency(id.clone(), dep.id.clone())
-            })?;
+            let installed = self
+                .modules
+                .get(&dep.id)
+                .ok_or_else(|| ModuleError::MissingDependency(id.clone(), dep.id.clone()))?;
             if !dep.range.matches(&installed.manifest.version) {
                 return Err(ModuleError::IncompatibleDependency {
                     module: id.clone(),
@@ -155,7 +188,13 @@ impl ModuleRegistry {
             return Err(ModuleError::AlreadyInstalled(id));
         }
         m.install(env)?;
-        self.modules.insert(id, InstalledModule { _module: m, manifest });
+        self.modules.insert(
+            id,
+            InstalledModule {
+                _module: m,
+                manifest,
+            },
+        );
         Ok(())
     }
 
@@ -187,7 +226,9 @@ impl ModuleRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::kernel::agent_core::{ToolRegistry, BackendRegistry, PromptRegistry, MemoryStore};
+    use crate::engine::kernel::agent_core::{
+        BackendRegistry, MemoryStore, PromptRegistry, ToolRegistry,
+    };
     use std::sync::Arc;
     use tracing::Span;
 
@@ -239,14 +280,20 @@ mod tests {
                 depends_on: SmallVec::new(),
             })
         }
-        fn install(&self, _env: &mut HostEnv<'_>) -> Result<(), ModuleError> { Ok(()) }
-        fn uninstall(&self, _env: &mut HostEnv<'_>) -> Result<(), ModuleError> { Ok(()) }
+        fn install(&self, _env: &mut HostEnv<'_>) -> Result<(), ModuleError> {
+            Ok(())
+        }
+        fn uninstall(&self, _env: &mut HostEnv<'_>) -> Result<(), ModuleError> {
+            Ok(())
+        }
     }
 
     fn make_env<'a>(
         span: &'a Span,
-        tools: &'a mut ToolRegistry, backends: &'a mut BackendRegistry,
-        memory: &'a MemoryStore, prompt: &'a mut PromptRegistry,
+        tools: &'a mut ToolRegistry,
+        backends: &'a mut BackendRegistry,
+        memory: &'a MemoryStore,
+        prompt: &'a mut PromptRegistry,
     ) -> HostEnv<'a> {
         HostEnv::new(tools, backends, memory, prompt, span)
     }
@@ -293,7 +340,8 @@ mod tests {
         }
         {
             let mut env = make_env(&span, &mut tools, &mut backends, &memory, &mut prompt);
-            reg.uninstall(&ModuleId_const("acme/hello"), &mut env).unwrap();
+            reg.uninstall(&ModuleId_const("acme/hello"), &mut env)
+                .unwrap();
         }
         {
             let mut env = make_env(&span, &mut tools, &mut backends, &memory, &mut prompt);
@@ -320,8 +368,12 @@ mod tests {
                     }],
                 })
             }
-            fn install(&self, _: &mut HostEnv<'_>) -> Result<(), ModuleError> { Ok(()) }
-            fn uninstall(&self, _: &mut HostEnv<'_>) -> Result<(), ModuleError> { Ok(()) }
+            fn install(&self, _: &mut HostEnv<'_>) -> Result<(), ModuleError> {
+                Ok(())
+            }
+            fn uninstall(&self, _: &mut HostEnv<'_>) -> Result<(), ModuleError> {
+                Ok(())
+            }
         }
         let mut reg = ModuleRegistry::new();
         let mut tools = ToolRegistry::default();
@@ -354,8 +406,12 @@ mod tests {
                     depends_on: SmallVec::new(),
                 })
             }
-            fn install(&self, _: &mut HostEnv<'_>) -> Result<(), ModuleError> { Ok(()) }
-            fn uninstall(&self, _: &mut HostEnv<'_>) -> Result<(), ModuleError> { Ok(()) }
+            fn install(&self, _: &mut HostEnv<'_>) -> Result<(), ModuleError> {
+                Ok(())
+            }
+            fn uninstall(&self, _: &mut HostEnv<'_>) -> Result<(), ModuleError> {
+                Ok(())
+            }
         }
 
         struct NeedsAtLeastTwo;
@@ -374,8 +430,12 @@ mod tests {
                     }],
                 })
             }
-            fn install(&self, _: &mut HostEnv<'_>) -> Result<(), ModuleError> { Ok(()) }
-            fn uninstall(&self, _: &mut HostEnv<'_>) -> Result<(), ModuleError> { Ok(()) }
+            fn install(&self, _: &mut HostEnv<'_>) -> Result<(), ModuleError> {
+                Ok(())
+            }
+            fn uninstall(&self, _: &mut HostEnv<'_>) -> Result<(), ModuleError> {
+                Ok(())
+            }
         }
 
         let mut reg = ModuleRegistry::new();
@@ -395,7 +455,12 @@ mod tests {
         let mut env = make_env(&span, &mut tools, &mut backends, &memory, &mut prompt);
         let r = reg.install(Arc::new(NeedsAtLeastTwo), &mut env);
         match r {
-            Err(ModuleError::IncompatibleDependency { module, dep, range, found }) => {
+            Err(ModuleError::IncompatibleDependency {
+                module,
+                dep,
+                range,
+                found,
+            }) => {
                 assert_eq!(module.as_str(), "acme/needs_at_least_two");
                 assert_eq!(dep.as_str(), "acme/lower");
                 assert_eq!(range.to_string(), ">=0.2.0");
@@ -424,8 +489,12 @@ mod tests {
                     depends_on: SmallVec::new(),
                 })
             }
-            fn install(&self, _: &mut HostEnv<'_>) -> Result<(), ModuleError> { Ok(()) }
-            fn uninstall(&self, _: &mut HostEnv<'_>) -> Result<(), ModuleError> { Ok(()) }
+            fn install(&self, _: &mut HostEnv<'_>) -> Result<(), ModuleError> {
+                Ok(())
+            }
+            fn uninstall(&self, _: &mut HostEnv<'_>) -> Result<(), ModuleError> {
+                Ok(())
+            }
         }
 
         struct AnyDep;
@@ -444,8 +513,12 @@ mod tests {
                     }],
                 })
             }
-            fn install(&self, _: &mut HostEnv<'_>) -> Result<(), ModuleError> { Ok(()) }
-            fn uninstall(&self, _: &mut HostEnv<'_>) -> Result<(), ModuleError> { Ok(()) }
+            fn install(&self, _: &mut HostEnv<'_>) -> Result<(), ModuleError> {
+                Ok(())
+            }
+            fn uninstall(&self, _: &mut HostEnv<'_>) -> Result<(), ModuleError> {
+                Ok(())
+            }
         }
 
         let mut reg = ModuleRegistry::new();

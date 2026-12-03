@@ -21,8 +21,12 @@ pub struct OpenAIChatBody {
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "role", rename_all = "lowercase")]
 pub enum OpenAIChatMessage {
-    System { content: String },
-    User { content: String },
+    System {
+        content: String,
+    },
+    User {
+        content: String,
+    },
     Assistant {
         content: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -108,8 +112,12 @@ impl OpenAIChatBody {
 
 fn message_to_openai(m: &Message) -> OpenAIChatMessage {
     match m.role.as_str() {
-        "system" => OpenAIChatMessage::System { content: m.content.clone() },
-        "user" => OpenAIChatMessage::User { content: m.content.clone() },
+        "system" => OpenAIChatMessage::System {
+            content: m.content.clone(),
+        },
+        "user" => OpenAIChatMessage::User {
+            content: m.content.clone(),
+        },
         "assistant" => {
             // Plan 3: round-trip the `name` (tool name) for assistant tool_calls.
             // We don't reconstruct the full tool_calls array from history here;
@@ -130,7 +138,9 @@ fn message_to_openai(m: &Message) -> OpenAIChatMessage {
         other => {
             // Best-effort fallback for unknown roles: treat as user.
             let _ = other;
-            OpenAIChatMessage::User { content: m.content.clone() }
+            OpenAIChatMessage::User {
+                content: m.content.clone(),
+            }
         }
     }
 }
@@ -205,7 +215,9 @@ pub struct OpenAIChatAccumulatedToolCall {
 }
 
 impl OpenAIChatAccumulator {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
 
     /// Apply a single chunk. Returns the final `LlmResponse` if this chunk
     /// carried a `finish_reason` (and therefore the stream is done).
@@ -222,16 +234,26 @@ impl OpenAIChatAccumulator {
                             .resize(idx + 1, OpenAIChatAccumulatedToolCall::default());
                     }
                     let slot = &mut self.tool_calls[idx];
-                    if let Some(id) = tc.id { slot.id = id; }
-                    if let Some(name) = tc.function.name { slot.name = name; }
-                    if let Some(args) = tc.function.arguments { slot.arguments.push_str(&args); }
+                    if let Some(id) = tc.id {
+                        slot.id = id;
+                    }
+                    if let Some(name) = tc.function.name {
+                        slot.name = name;
+                    }
+                    if let Some(args) = tc.function.arguments {
+                        slot.arguments.push_str(&args);
+                    }
                 }
             }
             if c.finish_reason.is_some() {
                 self.finish_reason = c.finish_reason;
             }
         }
-        if self.finish_reason.is_some() { Some(self.finish()) } else { None }
+        if self.finish_reason.is_some() {
+            Some(self.finish())
+        } else {
+            None
+        }
     }
 
     pub fn finish(&self) -> LlmResponse {
@@ -243,7 +265,11 @@ impl OpenAIChatAccumulator {
                 name: t.name.clone(),
                 args: serde_json::from_str(&t.arguments)
                     .unwrap_or(serde_json::Value::String(t.arguments.clone())),
-                id: if t.id.is_empty() { None } else { Some(t.id.clone()) },
+                id: if t.id.is_empty() {
+                    None
+                } else {
+                    Some(t.id.clone())
+                },
             })
             .collect();
         LlmResponse {
@@ -395,7 +421,10 @@ mod tests {
         let r = req_with("user", "hi");
         let body = OpenAIChatBody::from_request(&r, &[]);
         let v = serde_json::to_value(&body).unwrap();
-        assert!(v.get("tools").is_none(), "tools should be omitted when empty");
+        assert!(
+            v.get("tools").is_none(),
+            "tools should be omitted when empty"
+        );
 
         let tools = vec![json!({
             "name": "echo",

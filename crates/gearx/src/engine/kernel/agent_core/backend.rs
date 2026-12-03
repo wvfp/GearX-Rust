@@ -73,7 +73,9 @@ impl BackendRegistry {
 
     pub fn set_default(&mut self, name: &str) -> Result<(), LlmError> {
         if !self.map.contains_key(name) {
-            return Err(LlmError::Network(format!("backend '{name}' not registered")));
+            return Err(LlmError::Network(format!(
+                "backend '{name}' not registered"
+            )));
         }
         self.default = Some(name.to_string());
         Ok(())
@@ -114,10 +116,14 @@ impl MockBackend {
 impl LlmBackend for MockBackend {
     async fn complete(&self, req: LlmRequest) -> Result<LlmResponse, LlmError> {
         self.recorded.lock().push(req);
-        self.script.lock().pop_front().ok_or_else(||
-            LlmError::Network("MockBackend script exhausted".into()))
+        self.script
+            .lock()
+            .pop_front()
+            .ok_or_else(|| LlmError::Network("MockBackend script exhausted".into()))
     }
-    fn name(&self) -> &str { "mock" }
+    fn name(&self) -> &str {
+        "mock"
+    }
 }
 
 #[cfg(test)]
@@ -128,9 +134,14 @@ mod tests {
     #[async_trait]
     impl LlmBackend for Echo {
         async fn complete(&self, _req: LlmRequest) -> Result<LlmResponse, LlmError> {
-            Ok(LlmResponse { content: "echo".into(), tool_calls: vec![] })
+            Ok(LlmResponse {
+                content: "echo".into(),
+                tool_calls: vec![],
+            })
         }
-        fn name(&self) -> &str { "echo" }
+        fn name(&self) -> &str {
+            "echo"
+        }
     }
 
     #[tokio::test]
@@ -138,9 +149,14 @@ mod tests {
         let mut reg = <BackendRegistry as Default>::default();
         reg.register("echo", Arc::new(Echo));
         let b = reg.get("echo").unwrap();
-        let r = b.complete(LlmRequest {
-            model: "x".into(), messages: vec![], tools: vec![],
-        }).await.unwrap();
+        let r = b
+            .complete(LlmRequest {
+                model: "x".into(),
+                messages: vec![],
+                tools: vec![],
+            })
+            .await
+            .unwrap();
         assert_eq!(r.content, "echo");
         // First registered is default
         assert_eq!(reg.current_default().unwrap().name(), "echo");
@@ -163,15 +179,31 @@ mod tests {
     #[tokio::test]
     async fn mock_replays_script_and_records() {
         let mock = MockBackend::new(vec![
-            LlmResponse { content: "one".into(), tool_calls: vec![] },
-            LlmResponse { content: "two".into(), tool_calls: vec![] },
+            LlmResponse {
+                content: "one".into(),
+                tool_calls: vec![],
+            },
+            LlmResponse {
+                content: "two".into(),
+                tool_calls: vec![],
+            },
         ]);
-        let r1 = mock.complete(LlmRequest {
-            model: "m".into(), messages: vec![], tools: vec![],
-        }).await.unwrap();
-        let r2 = mock.complete(LlmRequest {
-            model: "m".into(), messages: vec![], tools: vec![],
-        }).await.unwrap();
+        let r1 = mock
+            .complete(LlmRequest {
+                model: "m".into(),
+                messages: vec![],
+                tools: vec![],
+            })
+            .await
+            .unwrap();
+        let r2 = mock
+            .complete(LlmRequest {
+                model: "m".into(),
+                messages: vec![],
+                tools: vec![],
+            })
+            .await
+            .unwrap();
         assert_eq!(r1.content, "one");
         assert_eq!(r2.content, "two");
         assert_eq!(mock.recorded.lock().len(), 2);
@@ -180,15 +212,24 @@ mod tests {
     #[tokio::test]
     async fn mock_exhaustion_errors() {
         let mock = MockBackend::new(vec![]);
-        let r = mock.complete(LlmRequest {
-            model: "m".into(), messages: vec![], tools: vec![],
-        }).await;
+        let r = mock
+            .complete(LlmRequest {
+                model: "m".into(),
+                messages: vec![],
+                tools: vec![],
+            })
+            .await;
         assert!(matches!(r, Err(LlmError::Network(_))));
     }
 
     #[test]
     fn message_serializes_with_optional_fields_omitted() {
-        let m = Message { role: "user".into(), content: "hi".into(), tool_call_id: None, name: None };
+        let m = Message {
+            role: "user".into(),
+            content: "hi".into(),
+            tool_call_id: None,
+            name: None,
+        };
         let v = serde_json::to_value(&m).unwrap();
         assert!(v.get("tool_call_id").is_none());
         assert!(v.get("name").is_none());

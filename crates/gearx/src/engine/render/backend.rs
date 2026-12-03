@@ -1,6 +1,60 @@
 use anyhow::Result;
 use tracing::info;
 use wgpu::{Adapter, Device, Instance, Queue, Surface, SurfaceConfiguration};
+
+/// Offscreen colour target for viewport rendering.
+///
+/// Ownership is explicit (no `Arc`): the editor / runtime keeps one
+/// `ViewportTarget` per view and calls [`ViewportTarget::resize`] when
+/// the pane size changes.
+pub struct ViewportTarget {
+    pub texture: wgpu::Texture,
+    pub view: wgpu::TextureView,
+    pub size: (u32, u32),
+    pub format: wgpu::TextureFormat,
+}
+
+impl ViewportTarget {
+    pub fn new(device: &Device, size: (u32, u32), format: wgpu::TextureFormat) -> Self {
+        let (width, height) = (size.0.max(1), size.1.max(1));
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("viewport_target"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        Self {
+            texture,
+            view,
+            size: (width, height),
+            format,
+        }
+    }
+
+    /// Recreate the texture when the viewport pane changes size.
+    pub fn resize(&mut self, device: &Device, size: (u32, u32)) {
+        let (width, height) = (size.0.max(1), size.1.max(1));
+        if (width, height) == self.size {
+            return;
+        }
+        *self = Self::new(device, (width, height), self.format);
+    }
+
+    pub fn aspect_ratio(&self) -> f32 {
+        self.size.0 as f32 / self.size.1.max(1) as f32
+    }
+}
 use winit::raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use winit::window::Window;
 
@@ -51,16 +105,15 @@ impl RenderBackend {
             adapter_info.backend
         );
 
-        let (device, queue) = pollster::block_on(adapter.request_device(
-            &wgpu::DeviceDescriptor {
+        let (device, queue) =
+            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
                 label: Some("GearX Device"),
                 required_features: wgpu::Features::empty(),
                 required_limits: wgpu::Limits::default(),
                 memory_hints: wgpu::MemoryHints::MemoryUsage,
                 experimental_features: wgpu::ExperimentalFeatures::default(),
                 trace: wgpu::Trace::Off,
-            },
-        ))?;
+            }))?;
 
         let surface_caps = surface.get_capabilities(&adapter);
         let surface_format = surface_caps
@@ -117,7 +170,13 @@ impl RenderBackend {
         })
     }
 
-    pub fn begin_frame(&self) -> Result<(wgpu::SurfaceTexture, wgpu::CommandEncoder, wgpu::TextureView)> {
+    pub fn begin_frame(
+        &self,
+    ) -> Result<(
+        wgpu::SurfaceTexture,
+        wgpu::CommandEncoder,
+        wgpu::TextureView,
+    )> {
         let surface_texture = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(frame) => frame,
             wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
@@ -139,10 +198,14 @@ impl RenderBackend {
                 return Err(anyhow::anyhow!("Surface validation error"));
             }
         };
-        let view = surface_texture.texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("Frame Encoder"),
-        });
+        let view = surface_texture
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        let encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Frame Encoder"),
+            });
 
         Ok((surface_texture, encoder, view))
     }

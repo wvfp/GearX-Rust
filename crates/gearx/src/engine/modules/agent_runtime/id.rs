@@ -1,7 +1,7 @@
 //! AgentId: stable, human-readable identifier for an Agent entity.
 
-use std::fmt;
 use bevy_ecs::prelude::*;
+use std::fmt;
 
 #[derive(Component, Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct AgentId(pub String);
@@ -10,7 +10,9 @@ impl AgentId {
     pub fn new(name: impl Into<String>) -> Self {
         Self(name.into())
     }
-    pub fn as_str(&self) -> &str { &self.0 }
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 impl fmt::Display for AgentId {

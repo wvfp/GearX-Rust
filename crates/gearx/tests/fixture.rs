@@ -27,11 +27,7 @@ pub fn build_triangle_glb() -> Vec<u8> {
     //   image PNG    |  ?    | 112
     //   total        |  ?    |
     let mut bin = Vec::with_capacity(256);
-    let positions: [[f32; 3]; 3] = [
-        [-0.5, -0.5, 0.0],
-        [0.5, -0.5, 0.0],
-        [0.0, 0.5, 0.0],
-    ];
+    let positions: [[f32; 3]; 3] = [[-0.5, -0.5, 0.0], [0.5, -0.5, 0.0], [0.0, 0.5, 0.0]];
     let normals: [[f32; 3]; 3] = [[0.0, 0.0, 1.0], [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]];
     let uvs: [[f32; 2]; 3] = [[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]];
     for p in &positions {
@@ -66,7 +62,12 @@ pub fn build_triangle_glb() -> Vec<u8> {
         use image::ImageEncoder;
         let encoder = image::codecs::png::PngEncoder::new(&mut png_buf);
         encoder
-            .write_image(img.as_raw(), img.width(), img.height(), image::ExtendedColorType::Rgba8)
+            .write_image(
+                img.as_raw(),
+                img.width(),
+                img.height(),
+                image::ExtendedColorType::Rgba8,
+            )
             .expect("encode png");
     }
     let png_offset_in_bin = bin.len() as u64;
@@ -74,7 +75,7 @@ pub fn build_triangle_glb() -> Vec<u8> {
     // pad PNG to 4-byte alignment
     let png_pad = ((4 - (png_buf.len() % 4)) % 4) as u64;
     bin.extend_from_slice(&png_buf);
-    bin.extend(std::iter::repeat(0u8).take(png_pad as usize));
+    bin.extend(std::iter::repeat_n(0u8, png_pad as usize));
 
     // ====== JSON chunk ======
     let json_value = json!({
@@ -157,11 +158,11 @@ pub fn build_triangle_glb() -> Vec<u8> {
     out.extend_from_slice(&(json_padded_len as u32).to_le_bytes());
     out.extend_from_slice(&0x4E4F534Au32.to_le_bytes()); // "JSON"
     out.extend_from_slice(&json_bytes);
-    out.extend(std::iter::repeat(b' ').take(json_pad));
+    out.extend(std::iter::repeat_n(b' ', json_pad));
     // BIN chunk
     out.extend_from_slice(&(bin_padded_len as u32).to_le_bytes());
     out.extend_from_slice(&0x004E4942u32.to_le_bytes()); // "BIN\0"
     out.extend_from_slice(&bin);
-    out.extend(std::iter::repeat(0u8).take(bin_pad));
+    out.extend(std::iter::repeat_n(0u8, bin_pad));
     out
 }

@@ -11,7 +11,9 @@ pub struct AnthropicAuth {
 
 impl AnthropicAuth {
     pub fn new(key: impl Into<String>) -> Self {
-        Self { api_key: key.into() }
+        Self {
+            api_key: key.into(),
+        }
     }
 
     /// Use the explicit key if non-empty, otherwise fall back to

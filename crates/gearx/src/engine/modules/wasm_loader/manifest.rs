@@ -40,8 +40,7 @@ impl WasmModuleManifest {
 
     /// Decode from CBOR bytes.
     pub fn from_cbor(bytes: &[u8]) -> Result<Self, WasmLoadError> {
-        ciborium::from_reader(bytes)
-            .map_err(|e| WasmLoadError::BadManifest(format!("decode: {e}")))
+        ciborium::from_reader(bytes).map_err(|e| WasmLoadError::BadManifest(format!("decode: {e}")))
     }
 }
 

@@ -7,9 +7,12 @@ use gearx_kernel_types::{WasmLoadError, WasmModuleManifest, MANIFEST_SECTION_NAM
 
 #[derive(Debug, thiserror::Error)]
 pub enum InjectError {
-    #[error("io: {0}")] Io(#[from] std::io::Error),
-    #[error("manifest: {0}")] Manifest(String),
-    #[error("wasm: {0}")] Wasm(String),
+    #[error("io: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("manifest: {0}")]
+    Manifest(String),
+    #[error("wasm: {0}")]
+    Wasm(String),
 }
 
 pub fn inject_manifest(
@@ -19,9 +22,14 @@ pub fn inject_manifest(
 ) -> Result<(), InjectError> {
     let bytes = std::fs::read(wasm_in)?;
     if bytes.len() < 4 || &bytes[..4] != b"\x00asm" {
-        return Err(InjectError::Wasm(format!("{} is not a wasm", wasm_in.display())));
+        return Err(InjectError::Wasm(format!(
+            "{} is not a wasm",
+            wasm_in.display()
+        )));
     }
-    let cbor = manifest.to_cbor().map_err(|e| InjectError::Wasm(e.to_string()))?;
+    let cbor = manifest
+        .to_cbor()
+        .map_err(|e| InjectError::Wasm(e.to_string()))?;
     // Encode the section body: <name_len:leb128> <name> <body_len:leb128> <body>
     let mut body = Vec::with_capacity(cbor.len() + 32);
     let name_bytes = MANIFEST_SECTION_NAME.as_bytes();
@@ -48,7 +56,12 @@ mod leb128 {
         loop {
             let b = (v & 0x7F) as u8;
             v >>= 7;
-            if v == 0 { out.push(b); break; } else { out.push(b | 0x80); }
+            if v == 0 {
+                out.push(b);
+                break;
+            } else {
+                out.push(b | 0x80);
+            }
         }
         out
     }
@@ -56,27 +69,35 @@ mod leb128 {
 
 pub fn inject_via_build_script() -> Result<PathBuf, InjectError> {
     let manifest_dir: PathBuf = std::env::var_os("CARGO_MANIFEST_DIR")
-        .map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
     let package_name = std::env::var("CARGO_PKG_NAME").unwrap_or_else(|_| "module".into());
     let toml_path = manifest_dir.join("manifest.toml");
     let manifest = crate::manifest::parse_manifest_toml(&toml_path)
         .map_err(|e| InjectError::Manifest(e.to_string()))?;
     let target_dir: PathBuf = std::env::var_os("CARGO_TARGET_DIR")
-        .map(PathBuf::from).unwrap_or_else(|| manifest_dir.join("target"));
+        .map(PathBuf::from)
+        .unwrap_or_else(|| manifest_dir.join("target"));
     let profile = std::env::var("PROFILE").unwrap_or_else(|_| "debug".into());
     let wasm_in = target_dir
-        .join("wasm32-unknown-unknown").join(&profile)
+        .join("wasm32-unknown-unknown")
+        .join(&profile)
         .join(format!("{}.wasm", package_name.replace('-', "_")));
     if !wasm_in.exists() {
         return Err(InjectError::Wasm(format!(
-            "compiled .wasm not found at {}", wasm_in.display())));
+            "compiled .wasm not found at {}",
+            wasm_in.display()
+        )));
     }
-    let wasm_out = wasm_in.with_file_name(format!("{}.injected.wasm", package_name.replace('-', "_")));
+    let wasm_out =
+        wasm_in.with_file_name(format!("{}.injected.wasm", package_name.replace('-', "_")));
     inject_manifest(&wasm_in, &wasm_out, &manifest)?;
     Ok(wasm_out)
 }
 
-pub fn read_manifest_from_wasm(path: &std::path::Path) -> Result<WasmModuleManifest, WasmLoadError> {
+pub fn read_manifest_from_wasm(
+    path: &std::path::Path,
+) -> Result<WasmModuleManifest, WasmLoadError> {
     WasmModuleManifest::from_file(path)
 }
 
@@ -88,10 +109,11 @@ pub fn list_exports(path: &std::path::Path) -> Result<Vec<String>, WasmLoadError
 #[cfg(test)]
 mod tests {
     use super::*;
-    use smallvec::smallvec;
     use crate::{Permission, ToolSpec};
+    use smallvec::smallvec;
 
-    #[test] fn inject_and_read_back() {
+    #[test]
+    fn inject_and_read_back() {
         let dir = std::env::temp_dir();
         let in_path = dir.join("gearx-sdk-in.wasm");
         let out_path = dir.join("gearx-sdk-out.wasm");
@@ -102,7 +124,11 @@ mod tests {
             description: "test".into(),
             permissions: smallvec![Permission::WorldRead],
             depends_on: smallvec![],
-            tools: smallvec![ToolSpec { name: "echo".into(), description: "".into(), schema: serde_json::json!({}) }],
+            tools: smallvec![ToolSpec {
+                name: "echo".into(),
+                description: "".into(),
+                schema: serde_json::json!({})
+            }],
         };
         inject_manifest(&in_path, &out_path, &manifest).unwrap();
         let back = read_manifest_from_wasm(&out_path).unwrap();

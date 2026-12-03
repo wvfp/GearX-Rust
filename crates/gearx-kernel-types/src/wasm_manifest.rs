@@ -24,22 +24,30 @@ pub struct ToolSpec {
     pub schema: serde_json::Value,
 }
 
-fn default_schema() -> serde_json::Value { serde_json::json!({}) }
+fn default_schema() -> serde_json::Value {
+    serde_json::json!({})
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct WasmModuleManifest {
     pub id: ModuleId,
     pub version: SemVer,
-    #[serde(default)] pub description: String,
-    #[serde(default)] pub permissions: SmallVec<Permission, 4>,
-    #[serde(rename = "depends_on", default)] pub depends_on: SmallVec<Dep, 4>,
-    #[serde(default)] pub tools: SmallVec<ToolSpec, 4>,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub permissions: SmallVec<Permission, 4>,
+    #[serde(rename = "depends_on", default)]
+    pub depends_on: SmallVec<Dep, 4>,
+    #[serde(default)]
+    pub tools: SmallVec<ToolSpec, 4>,
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum WasmLoadError {
-    #[error("read failed: {0}")] Io(#[from] std::io::Error),
-    #[error("manifest custom section missing or malformed: {0}")] BadManifest(String),
+    #[error("read failed: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("manifest custom section missing or malformed: {0}")]
+    BadManifest(String),
 }
 
 impl WasmModuleManifest {
@@ -51,15 +59,15 @@ impl WasmModuleManifest {
     }
 
     pub fn from_cbor(bytes: &[u8]) -> Result<Self, WasmLoadError> {
-        ciborium::from_reader(bytes)
-            .map_err(|e| WasmLoadError::BadManifest(e.to_string()))
+        ciborium::from_reader(bytes).map_err(|e| WasmLoadError::BadManifest(e.to_string()))
     }
 
     /// Read a .wasm file and decode its `gearx.manifest` custom section.
     pub fn from_file(path: &Path) -> Result<Self, WasmLoadError> {
         let bytes = std::fs::read(path)?;
-        let section = find_manifest_section(&bytes)?
-            .ok_or_else(|| WasmLoadError::BadManifest("missing gearx.manifest custom section".into()))?;
+        let section = find_manifest_section(&bytes)?.ok_or_else(|| {
+            WasmLoadError::BadManifest("missing gearx.manifest custom section".into())
+        })?;
         Self::from_cbor(&section)
     }
 
@@ -82,7 +90,8 @@ impl WasmModuleManifest {
             }
             let body = &bytes[p..p + size as usize];
             p += size as usize;
-            if section_id == 7 {  // export section
+            if section_id == 7 {
+                // export section
                 let (mut q, mut exports) = (0usize, Vec::new());
                 let (count, n) = read_leb128(&body[q..])
                     .ok_or_else(|| WasmLoadError::BadManifest("bad export count".into()))?;
@@ -95,10 +104,13 @@ impl WasmModuleManifest {
                         .map_err(|e| WasmLoadError::BadManifest(format!("export name: {e}")))?
                         .to_string();
                     q += name_len as usize;
-                    if body.len() < q + 2 { return Err(WasmLoadError::BadManifest("truncated export".into())); }
+                    if body.len() < q + 2 {
+                        return Err(WasmLoadError::BadManifest("truncated export".into()));
+                    }
                     let kind = body[q];
-                    q += 2;  // kind + index
-                    if kind == 0 {  // function
+                    q += 2; // kind + index
+                    if kind == 0 {
+                        // function
                         exports.push(name);
                     }
                 }
@@ -113,8 +125,12 @@ impl WasmModuleManifest {
 /// custom section body, or `None`.
 fn find_manifest_section(wasm: &[u8]) -> Result<Option<Vec<u8>>, WasmLoadError> {
     const WASM_MAGIC: [u8; 4] = [0x00, 0x61, 0x73, 0x6D];
-    if wasm.len() < 8 { return Err(WasmLoadError::BadManifest("too short".into())); }
-    if wasm[..4] != WASM_MAGIC { return Err(WasmLoadError::BadManifest("bad magic".into())); }
+    if wasm.len() < 8 {
+        return Err(WasmLoadError::BadManifest("too short".into()));
+    }
+    if wasm[..4] != WASM_MAGIC {
+        return Err(WasmLoadError::BadManifest("bad magic".into()));
+    }
     let mut p = 8;
     while p < wasm.len() {
         let section_id = wasm[p];
@@ -144,7 +160,11 @@ fn find_manifest_section(wasm: &[u8]) -> Result<Option<Vec<u8>>, WasmLoadError> 
             if name == MANIFEST_SECTION_NAME {
                 let end = q + body_len as usize;
                 if body.len() < end {
-                    return Err(WasmLoadError::BadManifest(format!("truncated manifest body: body={}, need {}", body.len(), end)));
+                    return Err(WasmLoadError::BadManifest(format!(
+                        "truncated manifest body: body={}, need {}",
+                        body.len(),
+                        end
+                    )));
                 }
                 return Ok(Some(body[q..end].to_vec()));
             }
@@ -158,9 +178,13 @@ fn read_leb128(bytes: &[u8]) -> Option<(u64, usize)> {
     let mut shift = 0;
     for (i, &b) in bytes.iter().enumerate() {
         result |= ((b & 0x7F) as u64) << shift;
-        if b & 0x80 == 0 { return Some((result, i + 1)); }
+        if b & 0x80 == 0 {
+            return Some((result, i + 1));
+        }
         shift += 7;
-        if shift > 64 { return None; }
+        if shift > 64 {
+            return None;
+        }
     }
     None
 }
@@ -169,21 +193,30 @@ fn read_leb128(bytes: &[u8]) -> Option<(u64, usize)> {
 mod tests {
     use super::*;
 
-    #[test] fn cbor_roundtrip() {
+    #[test]
+    fn cbor_roundtrip() {
         let m = WasmModuleManifest {
             id: "acme/echo".parse().unwrap(),
             version: SemVer::parse("0.1.0").unwrap(),
             description: "echoes".into(),
             permissions: smallvec::smallvec![Permission::WorldRead],
-            depends_on: smallvec::smallvec![Dep { id: "vendor/log".parse().unwrap(), range: SemVerReq::parse(">=0.1, <0.3").unwrap() }],
-            tools: smallvec::smallvec![ToolSpec { name: "echo".into(), description: "".into(), schema: serde_json::json!({}) }],
+            depends_on: smallvec::smallvec![Dep {
+                id: "vendor/log".parse().unwrap(),
+                range: SemVerReq::parse(">=0.1, <0.3").unwrap()
+            }],
+            tools: smallvec::smallvec![ToolSpec {
+                name: "echo".into(),
+                description: "".into(),
+                schema: serde_json::json!({})
+            }],
         };
         let bytes = m.to_cbor().unwrap();
         let back = WasmModuleManifest::from_cbor(&bytes).unwrap();
         assert_eq!(back, m);
     }
 
-    #[test] fn default_dep_range_is_any() {
+    #[test]
+    fn default_dep_range_is_any() {
         let json = serde_json::json!({
             "id": "acme/echo", "version": "0.1.0",
             "depends_on": [{ "id": "vendor/log" }],
@@ -192,7 +225,8 @@ mod tests {
         assert_eq!(m.depends_on[0].range, SemVerReq::any());
     }
 
-    #[test] fn list_exports_on_minimal_wasm_is_empty() {
+    #[test]
+    fn list_exports_on_minimal_wasm_is_empty() {
         let bytes = b"\x00asm\x01\x00\x00\x00";
         let exports = WasmModuleManifest::list_exports(bytes).unwrap();
         assert!(exports.is_empty());

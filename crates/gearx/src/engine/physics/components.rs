@@ -54,12 +54,8 @@ impl ColliderShape {
     #[allow(dead_code)]
     pub(crate) fn to_rapier(&self) -> rapier2d::geometry::ColliderBuilder {
         match *self {
-            ColliderShape::Ball { radius } => {
-                rapier2d::geometry::ColliderBuilder::ball(radius)
-            }
-            ColliderShape::Cuboid { hx, hy } => {
-                rapier2d::geometry::ColliderBuilder::cuboid(hx, hy)
-            }
+            ColliderShape::Ball { radius } => rapier2d::geometry::ColliderBuilder::ball(radius),
+            ColliderShape::Cuboid { hx, hy } => rapier2d::geometry::ColliderBuilder::cuboid(hx, hy),
         }
     }
 }

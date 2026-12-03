@@ -8,7 +8,10 @@ pub enum AgentError {
     #[error("backend error: {0}")]
     Backend(LlmError),
     #[error("tool '{name}' failed: {source}")]
-    Tool { name: String, source: Box<dyn std::error::Error + Send + Sync> },
+    Tool {
+        name: String,
+        source: Box<dyn std::error::Error + Send + Sync>,
+    },
     #[error("parse error: {0}")]
     Parse(String),
     #[error("timeout after {0:?}")]
@@ -46,7 +49,9 @@ mod tests {
         // Round-trip every variant through Debug to make sure the enum surface
         // is stable and Display works.
         let variants: Vec<LlmError> = vec![
-            LlmError::RateLimited { retry_after: std::time::Duration::from_secs(1) },
+            LlmError::RateLimited {
+                retry_after: std::time::Duration::from_secs(1),
+            },
             LlmError::Auth("nope".into()),
             LlmError::InvalidRequest("bad".into()),
             LlmError::ContextOverflow { used: 10, max: 5 },

@@ -1,5 +1,7 @@
 # GearX 完整引擎路线图 (2026-06-10 → 完整可用引擎)
 
+> **状态（2026-12-03）：** M1、M2 已交付；M3 起由 [docs/ROADMAP.md](../../ROADMAP.md) 接替。本文保留为历史路线图。
+
 > **For agentic workers:** 这是 high-level 总路线图，不是单 plan 的 bite-sized tasks。每一节对应一个独立的 plan 文档，由后续 sub-plan-driven 流程逐个执行。每个 milestone 自身也是可独立 ship 的子项目。
 
 **Goal:** 把"目前能跑 demo + Agent 决策 + WASM 模块生态"的引擎骨架，补到一个开发者能真正拿它做中等规模游戏（demo 级小作品，如塔防 / 平台跳跃 / 简易 FPS），并部署到 Windows / Linux / Android 三平台的完整可用引擎。

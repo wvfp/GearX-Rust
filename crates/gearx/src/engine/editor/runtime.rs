@@ -25,8 +25,8 @@ use winit::raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use winit::window::{Window, WindowAttributes, WindowId};
 
 use egui::{
-    Color32, Context as EguiContext, Event as EguiEvent, FullOutput, Key as EguiKey,
-    Modifiers, PointerButton, Pos2, RawInput, Rect, TouchPhase, Ui, Vec2,
+    Color32, Context as EguiContext, Event as EguiEvent, FullOutput, Key as EguiKey, Modifiers,
+    PointerButton, Pos2, RawInput, Rect, TouchPhase, Ui, Vec2,
 };
 
 use super::app::EditorApp;
@@ -98,11 +98,7 @@ impl EditorHandler {
             return;
         }
         let ctx = EguiContext::default();
-        let surface_format = self
-            .surface_config
-            .as_ref()
-            .expect("surface_config")
-            .format;
+        let surface_format = self.surface_config.as_ref().expect("surface_config").format;
         let device = self.device.as_ref().expect("device");
         let renderer = egui_wgpu::Renderer::new(
             device,
@@ -200,9 +196,8 @@ impl EditorHandler {
             // SAFETY: the encoder (`encoder`) outlives `rpass`, and `rpass` is
             // dropped before `encoder.finish()` is called. Extending the
             // lifetime to `'static` is sound here.
-            let rpass_static: &mut wgpu::RenderPass<'static> = unsafe {
-                std::mem::transmute(&mut rpass)
-            };
+            let rpass_static: &mut wgpu::RenderPass<'static> =
+                unsafe { std::mem::transmute(&mut rpass) };
             renderer.render(rpass_static, &paint_jobs, &screen_descriptor);
         }
         queue.submit(std::iter::once(encoder.finish()));
@@ -330,22 +325,20 @@ impl ApplicationHandler for EditorHandler {
                         ..
                     },
                 ..
-            } => {
-                match self.app.mode() {
-                    EditorMode::Editor => {
-                        info!(target: "gearx::editor", "F5 — play");
-                        self.app.play();
-                    }
-                    EditorMode::Playing => {
-                        info!(target: "gearx::editor", "F5 — stop");
-                        self.app.stop();
-                    }
-                    EditorMode::Paused => {
-                        info!(target: "gearx::editor", "F5 — resume");
-                        self.app.play();
-                    }
+            } => match self.app.mode() {
+                EditorMode::Editor => {
+                    info!(target: "gearx::editor", "F5 — play");
+                    self.app.play();
                 }
-            }
+                EditorMode::Playing => {
+                    info!(target: "gearx::editor", "F5 — stop");
+                    self.app.stop();
+                }
+                EditorMode::Paused => {
+                    info!(target: "gearx::editor", "F5 — resume");
+                    self.app.play();
+                }
+            },
             WindowEvent::SurfaceResized(size) => {
                 if size.width == 0 || size.height == 0 {
                     return;
@@ -488,10 +481,7 @@ fn winit_modifiers_to_egui(m: winit::keyboard::ModifiersState) -> Modifiers {
     out
 }
 
-fn winit_key_to_egui(
-    physical: &PhysicalKey,
-    logical: &winit::keyboard::Key,
-) -> Option<EguiKey> {
+fn winit_key_to_egui(physical: &PhysicalKey, logical: &winit::keyboard::Key) -> Option<EguiKey> {
     if let PhysicalKey::Code(code) = physical {
         let mapped = match code {
             KeyCode::ArrowDown => Some(EguiKey::ArrowDown),
@@ -531,7 +521,18 @@ fn winit_key_to_egui(
             NamedKey::ArrowLeft => Some(EguiKey::ArrowLeft),
             NamedKey::ArrowRight => Some(EguiKey::ArrowRight),
             NamedKey::ArrowUp => Some(EguiKey::ArrowUp),
+            NamedKey::F1 => Some(EguiKey::F1),
+            NamedKey::F2 => Some(EguiKey::F2),
+            NamedKey::F3 => Some(EguiKey::F3),
+            NamedKey::F4 => Some(EguiKey::F4),
             NamedKey::F5 => Some(EguiKey::F5),
+            NamedKey::F6 => Some(EguiKey::F6),
+            NamedKey::F7 => Some(EguiKey::F7),
+            NamedKey::F8 => Some(EguiKey::F8),
+            NamedKey::F9 => Some(EguiKey::F9),
+            NamedKey::F10 => Some(EguiKey::F10),
+            NamedKey::F11 => Some(EguiKey::F11),
+            NamedKey::F12 => Some(EguiKey::F12),
             _ => None,
         };
         if mapped.is_some() {
@@ -623,8 +624,7 @@ mod tests {
 
     #[test]
     fn winit_modifiers_map_to_egui() {
-        let m = winit::keyboard::ModifiersState::CONTROL
-            | winit::keyboard::ModifiersState::SHIFT;
+        let m = winit::keyboard::ModifiersState::CONTROL | winit::keyboard::ModifiersState::SHIFT;
         let eg = winit_modifiers_to_egui(m);
         assert!(eg.ctrl);
         assert!(eg.shift);
@@ -643,7 +643,7 @@ mod tests {
     #[test]
     fn key_translation_unknown() {
         let key = winit_key_to_egui(
-            &PhysicalKey::Code(KeyCode::Numlock),
+            &PhysicalKey::Code(KeyCode::NumLock),
             &winit::keyboard::Key::Named(NamedKey::F1),
         );
         // F1 is in the named map, so it returns Some(F1)

@@ -7,12 +7,12 @@
 //!
 //! See `docs/superpowers/specs/2026-06-08-wasm-module-loader-design.md`.
 
-pub mod manifest;
 pub mod instance;
-pub mod module;
 pub mod loader;
+pub mod manifest;
+pub mod module;
 
-pub use manifest::{WasmModuleManifest, WasmLoadError, MANIFEST_SECTION_NAME};
 pub use instance::WasmInstance;
-pub use module::WasmModule;
 pub use loader::WasmModuleLoader;
+pub use manifest::{WasmLoadError, WasmModuleManifest, MANIFEST_SECTION_NAME};
+pub use module::WasmModule;

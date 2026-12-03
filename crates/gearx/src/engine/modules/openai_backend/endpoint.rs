@@ -13,7 +13,10 @@ impl OpenAIEndpoint {
     pub const DEFAULT_PATH: &'static str = "/chat/completions";
 
     pub fn new(base_url: impl Into<String>, path: impl Into<String>) -> Self {
-        Self { base_url: base_url.into(), path: path.into() }
+        Self {
+            base_url: base_url.into(),
+            path: path.into(),
+        }
     }
 
     pub fn openai_default() -> Self {
@@ -34,7 +37,9 @@ impl OpenAIEndpoint {
 }
 
 impl Default for OpenAIEndpoint {
-    fn default() -> Self { Self::openai_default() }
+    fn default() -> Self {
+        Self::openai_default()
+    }
 }
 
 impl fmt::Display for OpenAIEndpoint {

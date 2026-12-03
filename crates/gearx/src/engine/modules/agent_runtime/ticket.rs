@@ -20,14 +20,23 @@ pub struct DecisionTicket {
 impl DecisionTicket {
     /// Spawn the LLM call on the current tokio runtime. Returns a ticket
     /// the caller can poll without blocking.
-    pub fn spawn(agent: u32, backend: std::sync::Arc<dyn LlmBackend>, req: crate::engine::kernel::agent_core::LlmRequest) -> Self {
+    pub fn spawn(
+        agent: u32,
+        backend: std::sync::Arc<dyn LlmBackend>,
+        req: crate::engine::kernel::agent_core::LlmRequest,
+    ) -> Self {
         let id = TicketId::new_v4();
         let (tx, rx) = oneshot::channel();
         tokio::spawn(async move {
             let res = backend.complete(req).await.map_err(AgentError::Backend);
             let _ = tx.send(res);
         });
-        Self { id, agent, requested_at: Instant::now(), handle: rx }
+        Self {
+            id,
+            agent,
+            requested_at: Instant::now(),
+            handle: rx,
+        }
     }
 
     /// Non-blocking attempt to take the result. After this returns Some(_)
@@ -36,8 +45,9 @@ impl DecisionTicket {
         match self.handle.try_recv() {
             Ok(res) => Some(res),
             Err(oneshot::error::TryRecvError::Empty) => None,
-            Err(oneshot::error::TryRecvError::Closed) =>
-                Some(Err(AgentError::Backend(crate::engine::kernel::agent_core::LlmError::Cancelled))),
+            Err(oneshot::error::TryRecvError::Closed) => Some(Err(AgentError::Backend(
+                crate::engine::kernel::agent_core::LlmError::Cancelled,
+            ))),
         }
     }
 }
@@ -51,12 +61,19 @@ mod tests {
 
     #[tokio::test]
     async fn ticket_yields_response() {
-        let mock = Arc::new(MockBackend::new(vec![
-            LlmResponse { content: "ok".into(), tool_calls: vec![] },
-        ]));
-        let mut t = DecisionTicket::spawn(0, mock, LlmRequest {
-            model: "m".into(), messages: vec![], tools: vec![],
-        });
+        let mock = Arc::new(MockBackend::new(vec![LlmResponse {
+            content: "ok".into(),
+            tool_calls: vec![],
+        }]));
+        let mut t = DecisionTicket::spawn(
+            0,
+            mock,
+            LlmRequest {
+                model: "m".into(),
+                messages: vec![],
+                tools: vec![],
+            },
+        );
         // Yield to let the spawned task run.
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         let res = t.try_take().expect("ticket should be ready");

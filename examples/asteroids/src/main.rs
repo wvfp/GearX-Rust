@@ -18,11 +18,7 @@ fn main() -> Result<()> {
             tracing_subscriber::EnvFilter::builder()
                 .with_default_directive(tracing_subscriber::filter::LevelFilter::INFO.into())
                 .from_env_lossy()
-                .add_directive(
-                    "wgpu_hal=OFF"
-                        .parse()
-                        .expect("valid filter directive"),
-                ),
+                .add_directive("wgpu_hal=OFF".parse().expect("valid filter directive")),
         )
         .with_target(true)
         .init();

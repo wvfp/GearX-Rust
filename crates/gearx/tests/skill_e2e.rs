@@ -45,7 +45,11 @@ fn multiple_skills_track_independent_cooldowns() {
     let e1 = world.spawn(SkillComponent::new("fireball", 5.0)).id();
     let e2 = world.spawn(SkillComponent::new("dash", 0.5)).id();
 
-    world.entity_mut(e1).get_mut::<SkillComponent>().unwrap().trigger();
+    world
+        .entity_mut(e1)
+        .get_mut::<SkillComponent>()
+        .unwrap()
+        .trigger();
     // e2 stays ready.
 
     assert!(!world.entity(e1).get::<SkillComponent>().unwrap().is_ready());

@@ -11,9 +11,7 @@
 //!   8. `count_user_entities` filters Bevy's resource entity
 
 use bevy_ecs::prelude::*;
-use gearx::engine::config::{
-    AssetsConfig, AudioConfig, EngineConfig, RenderConfig, WindowConfig,
-};
+use gearx::engine::config::{AssetsConfig, AudioConfig, EngineConfig, RenderConfig, WindowConfig};
 use gearx::engine::ecs::{CameraComponent, CameraType, OrthographicParams, TransformComponent};
 use gearx::engine::error::{install_panic_hook, last_state, LastEngineState};
 use gearx::engine::scene::{

@@ -42,9 +42,18 @@ impl Default for DecisionTrigger {
 }
 
 impl DecisionTrigger {
-    pub fn with_interval(mut self, d: Duration) -> Self { self.interval = d; self }
-    pub fn on(mut self, ev: EventKind) -> Self { self.on_events.push(ev); self }
-    pub fn with_event_cooldown(mut self, d: Duration) -> Self { self.cooldown_after_event = d; self }
+    pub fn with_interval(mut self, d: Duration) -> Self {
+        self.interval = d;
+        self
+    }
+    pub fn on(mut self, ev: EventKind) -> Self {
+        self.on_events.push(ev);
+        self
+    }
+    pub fn with_event_cooldown(mut self, d: Duration) -> Self {
+        self.cooldown_after_event = d;
+        self
+    }
 
     /// Did an event of a watched kind just fire? (Caller records the new last_event_at.)
     pub fn event_fired(&mut self, ev: &EventKind, now: Instant) -> bool {
@@ -63,7 +72,9 @@ impl DecisionTrigger {
             None => true,
             Some(t) => now.duration_since(t) >= self.interval,
         };
-        if interval_due { return true; }
+        if interval_due {
+            return true;
+        }
         // Event check (must respect cooldown_after_event)
         if let Some(t) = self.last_event_at {
             if now.duration_since(t) >= self.cooldown_after_event {
@@ -100,8 +111,7 @@ mod tests {
     #[test]
     fn event_can_force_fire() {
         let now = Instant::now();
-        let mut t = DecisionTrigger::default()
-            .on(EventKind::PlayerSpoken);
+        let mut t = DecisionTrigger::default().on(EventKind::PlayerSpoken);
         t.mark_decided(now);
         assert!(!t.should_fire(now));
         t.event_fired(&EventKind::PlayerSpoken, now);

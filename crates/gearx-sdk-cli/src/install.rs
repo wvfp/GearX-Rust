@@ -20,7 +20,10 @@ pub fn run(args: CmdArgs) -> Result<(), CliError> {
     // `WasmModuleLoader::scan` uses `id.as_str().replace('/', ".")`
     // for the directory name — mirror that exactly.
     let id_dir_name = manifest.id.as_str().replace('/', ".");
-    let dest_dir = args.registry.join(&id_dir_name).join(manifest.version.to_string());
+    let dest_dir = args
+        .registry
+        .join(&id_dir_name)
+        .join(manifest.version.to_string());
     std::fs::create_dir_all(&dest_dir)?;
     let dest = dest_dir.join("module.wasm");
     std::fs::copy(&args.wasm, &dest)?;

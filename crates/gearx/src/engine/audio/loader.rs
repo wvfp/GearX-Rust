@@ -2,10 +2,10 @@
 
 use std::sync::Arc;
 
-#[cfg(feature = "audio")]
-use anyhow::{Context, Result};
 #[cfg(not(feature = "audio"))]
 use anyhow::Result;
+#[cfg(feature = "audio")]
+use anyhow::{Context, Result};
 
 use crate::engine::audio::handle::SoundId;
 use crate::engine::audio::manager::{AudioManager, SoundData};

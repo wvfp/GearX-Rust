@@ -46,7 +46,11 @@ fn build_host_state() -> Arc<HostState> {
         "Echoes back the provided message.",
         Permission::WorldRead,
         serde_json::json!({"type": "object"}),
-        |args: EchoArgs| Ok(EchoOut { echoed: format!("echo:{}", args.message) }),
+        |args: EchoArgs| {
+            Ok(EchoOut {
+                echoed: format!("echo:{}", args.message),
+            })
+        },
     );
 
     let state = HostState::new(backends, tools, "mock")

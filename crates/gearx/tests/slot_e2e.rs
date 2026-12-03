@@ -10,9 +10,7 @@ fn equip_and_unequip_round_trip() {
     let sword = world.spawn_empty().id();
     let shield = world.spawn_empty().id();
 
-    world
-        .entity_mut(hero)
-        .insert(EquipmentComponent::new());
+    world.entity_mut(hero).insert(EquipmentComponent::new());
 
     // Equip main hand.
     world

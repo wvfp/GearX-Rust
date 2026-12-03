@@ -51,7 +51,10 @@ async fn e2e_scan_two_modules() {
     let engine = Engine::default();
     let registry = Arc::new(tokio::sync::Mutex::new(ModuleRegistry::new()));
 
-    for (id, ver) in [(ModuleId_const("acme/alpha"), "0.1.0"), (ModuleId_const("acme/beta"), "0.1.0")] {
+    for (id, ver) in [
+        (ModuleId_const("acme/alpha"), "0.1.0"),
+        (ModuleId_const("acme/beta"), "0.1.0"),
+    ] {
         let manifest = WasmModuleManifest {
             id: id.clone(),
             version: ver.parse().unwrap(),
@@ -67,8 +70,7 @@ async fn e2e_scan_two_modules() {
         std::fs::write(v_dir.join("module.wasm"), wasm).unwrap();
     }
 
-    let mut loader =
-        WasmModuleLoader::new(tmp.path().to_path_buf(), registry.clone(), engine);
+    let mut loader = WasmModuleLoader::new(tmp.path().to_path_buf(), registry.clone(), engine);
     let mut tools = ToolRegistry::default();
     let mut backends = BackendRegistry::default();
     let memory = MemoryStore::default();

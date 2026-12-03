@@ -28,8 +28,7 @@ pub fn player_input_system(
     if input.pressed(Button::Key(KeyCode::KeyA)) || input.pressed(Button::Key(KeyCode::ArrowLeft)) {
         dir.x -= 1.0;
     }
-    if input.pressed(Button::Key(KeyCode::KeyD))
-        || input.pressed(Button::Key(KeyCode::ArrowRight))
+    if input.pressed(Button::Key(KeyCode::KeyD)) || input.pressed(Button::Key(KeyCode::ArrowRight))
     {
         dir.x += 1.0;
     }

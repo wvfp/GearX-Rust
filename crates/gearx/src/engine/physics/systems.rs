@@ -8,9 +8,9 @@ use bevy_ecs::prelude::*;
 use crate::engine::ecs::TransformComponent;
 
 use super::components::{Collider, RigidBody};
-use super::world::{PhysicsHandle, PhysicsWorld};
 #[cfg(feature = "physics")]
 use super::world::FIXED_DT;
+use super::world::{PhysicsHandle, PhysicsWorld};
 
 /// Insert `PhysicsWorld` if absent. Idempotent. Call once before any
 /// other physics system.
@@ -28,7 +28,15 @@ pub fn physics_init_world(mut commands: Commands) {
 pub fn physics_sync_ecs_to_rapier(
     mut physics: ResMut<PhysicsWorld>,
     mut commands: Commands,
-    query: Query<(Entity, &TransformComponent, Option<&RigidBody>, Option<&Collider>), Without<PhysicsHandle>>,
+    query: Query<
+        (
+            Entity,
+            &TransformComponent,
+            Option<&RigidBody>,
+            Option<&Collider>,
+        ),
+        Without<PhysicsHandle>,
+    >,
 ) {
     #[cfg(feature = "physics")]
     {
@@ -42,12 +50,15 @@ pub fn physics_sync_ecs_to_rapier(
                 None => return,
             };
             for (entity, transform, rb, col) in &query {
-                let body_kind = rb.map(|r| &r.kind).unwrap_or(&super::components::RigidBodyKind::Dynamic);
+                let body_kind = rb
+                    .map(|r| &r.kind)
+                    .unwrap_or(&super::components::RigidBodyKind::Dynamic);
                 let mut builder = match body_kind {
                     super::components::RigidBodyKind::Dynamic => RigidBodyBuilder::dynamic(),
                     super::components::RigidBodyKind::Fixed => RigidBodyBuilder::fixed(),
                 };
-                builder = builder.translation(glam::vec2(transform.translation.x, transform.translation.y));
+                builder = builder
+                    .translation(glam::vec2(transform.translation.x, transform.translation.y));
                 let body = builder.build();
 
                 let col_builder = match col {
@@ -115,6 +126,26 @@ pub fn physics_step(
         }
     }
     let _ = (time, events);
+}
+
+/// Step rapier exactly once.
+///
+/// Used when the runtime owns the fixed-step accumulator (R1):
+/// `EngineRuntime` runs `FixedUpdate` the required number of times,
+/// so this system must not accumulate `FrameTime` itself.
+#[allow(unused_variables, unused_mut)]
+pub fn physics_fixed_step(
+    mut physics: ResMut<PhysicsWorld>,
+    mut events: ResMut<super::world::CollisionEvents>,
+) {
+    #[cfg(feature = "physics")]
+    {
+        events.events.clear();
+        if let Some(rapier) = physics.rapier.as_mut() {
+            rapier.step();
+        }
+    }
+    let _ = (physics, events);
 }
 
 /// Sync rapier `RigidBody` position back into `TransformComponent`.

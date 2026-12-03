@@ -15,7 +15,10 @@ fn fixture_path() -> PathBuf {
 
 fn main() -> anyhow::Result<()> {
     let mut font = font::load_font(&fixture_path(), 16.0, AtlasId(0))?;
-    println!("text-demo: font size_px={} line_height={:.2}", font.size_px, font.line_height);
+    println!(
+        "text-demo: font size_px={} line_height={:.2}",
+        font.size_px, font.line_height
+    );
 
     for s in ["Hello", "GearX", "Sprite", "Text", "Engine"] {
         let w = text_measure_width(s, &mut font);
@@ -24,8 +27,10 @@ fn main() -> anyhow::Result<()> {
     let mut tc = TextComponent::new("default");
     tc.size_px = 20.0;
     tc.align = TextAlign::Center;
-    println!("TextComponent: content={:?} size_px={} color={:?} align={:?}",
-        tc.content, tc.size_px, tc.color, tc.align);
+    println!(
+        "TextComponent: content={:?} size_px={} color={:?} align={:?}",
+        tc.content, tc.size_px, tc.color, tc.align
+    );
 
     Ok(())
 }

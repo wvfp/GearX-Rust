@@ -68,7 +68,8 @@ fn extract_entity(entity_ref: EntityRef<'_>) -> EntityData {
         data.components.push(ComponentEntry::Velocity(c.clone()));
     }
     if let Some(c) = entity_ref.get::<AccelerationComponent>() {
-        data.components.push(ComponentEntry::Acceleration(c.clone()));
+        data.components
+            .push(ComponentEntry::Acceleration(c.clone()));
     }
     if let Some(c) = entity_ref.get::<LifetimeComponent>() {
         data.components.push(ComponentEntry::Lifetime(c.clone()));

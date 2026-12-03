@@ -85,12 +85,11 @@ async fn sdk_init_build_install_scan() {
         .unwrap_or_else(|| panic!("no .wasm in {}", profile_dir.display()));
 
     // 3. Inject the manifest.
-    let manifest = gearx_sdk::manifest::parse_manifest_toml(&example_manifest)
-        .expect("parse manifest.toml");
+    let manifest =
+        gearx_sdk::manifest::parse_manifest_toml(&example_manifest).expect("parse manifest.toml");
     let tmp = TempDir::new().expect("tempdir");
     let injected = tmp.path().join("greeter_wasm.injected.wasm");
-    gearx_sdk::builder::inject_manifest(&wasm_in, &injected, &manifest)
-        .expect("inject_manifest");
+    gearx_sdk::builder::inject_manifest(&wasm_in, &injected, &manifest).expect("inject_manifest");
 
     let registry_path = tmp.path().join("registry");
 
@@ -102,11 +101,15 @@ async fn sdk_init_build_install_scan() {
     let cli_status = Command::new("cargo")
         .current_dir(&root)
         .args([
-            "run", "--quiet",
-            "-p", "gearx-sdk-cli",
+            "run",
+            "--quiet",
+            "-p",
+            "gearx-sdk-cli",
             "--",
-            "install", injected.to_str().unwrap(),
-            "--registry", registry_path.to_str().unwrap(),
+            "install",
+            injected.to_str().unwrap(),
+            "--registry",
+            registry_path.to_str().unwrap(),
         ])
         .status()
         .expect("spawn `cargo run gearx-sdk-cli install`");
@@ -129,7 +132,8 @@ async fn sdk_init_build_install_scan() {
     //    through the real `WasmToolAdapter::invoke_json` bridge.
     let greet = tools.get("greet").expect("tool `greet` not registered");
     assert_eq!(greet.name(), "greet");
-    let result = greet.invoke_json(serde_json::json!({ "name": "world" }))
+    let result = greet
+        .invoke_json(serde_json::json!({ "name": "world" }))
         .expect("Plan 7.5: real invoke_json should succeed");
     assert_eq!(result, serde_json::json!({ "message": "hello, world" }));
 }

@@ -10,6 +10,6 @@
 
 #![deny(unsafe_code)]
 
+pub mod agent_core;
 pub mod module;
 pub mod platform;
-pub mod agent_core;

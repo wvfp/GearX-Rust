@@ -84,8 +84,8 @@ impl EngineConfig {
     pub fn load(path: &Path) -> Result<Self> {
         let raw = std::fs::read_to_string(path)
             .with_context(|| format!("read config {}", path.display()))?;
-        let cfg: EngineConfig = toml::from_str(&raw)
-            .with_context(|| format!("parse TOML {}", path.display()))?;
+        let cfg: EngineConfig =
+            toml::from_str(&raw).with_context(|| format!("parse TOML {}", path.display()))?;
         Ok(cfg)
     }
 

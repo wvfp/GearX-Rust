@@ -1,11 +1,11 @@
 //! MemoryStore: short-term RingBuffer + pluggable LongTermStore.
 
-use std::sync::Arc;
-use std::collections::VecDeque;
-use std::time::Instant;
 use parking_lot::RwLock;
-use smallvec::SmallVec;
 use serde::{Deserialize, Serialize};
+use smallvec::SmallVec;
+use std::collections::VecDeque;
+use std::sync::Arc;
+use std::time::Instant;
 
 use crate::engine::kernel::agent_core::error::AgentError;
 
@@ -20,12 +20,15 @@ pub struct MemoryEntry {
 
 pub trait LongTermStore: Send + Sync {
     fn append(&self, agent_id: &str, entry: &MemoryEntry) -> Result<(), AgentError>;
-    fn recall(&self, agent_id: &str, query: &str, k: usize) -> Result<Vec<MemoryEntry>, AgentError>;
+    fn recall(&self, agent_id: &str, query: &str, k: usize)
+        -> Result<Vec<MemoryEntry>, AgentError>;
 }
 
 pub struct NoopLongTermStore;
 impl LongTermStore for NoopLongTermStore {
-    fn append(&self, _: &str, _: &MemoryEntry) -> Result<(), AgentError> { Ok(()) }
+    fn append(&self, _: &str, _: &MemoryEntry) -> Result<(), AgentError> {
+        Ok(())
+    }
     fn recall(&self, _: &str, _: &str, _: usize) -> Result<Vec<MemoryEntry>, AgentError> {
         Ok(Vec::new())
     }
@@ -55,7 +58,11 @@ impl Default for MemoryStore {
 
 impl MemoryStore {
     pub fn with_capacity(cap: usize, long: Option<Arc<dyn LongTermStore>>) -> Self {
-        Self { short: RwLock::new(VecDeque::with_capacity(cap)), long, capacity: cap }
+        Self {
+            short: RwLock::new(VecDeque::with_capacity(cap)),
+            long,
+            capacity: cap,
+        }
     }
 
     pub fn push(&self, entry: MemoryEntry) {
@@ -68,16 +75,33 @@ impl MemoryStore {
 
     pub fn recent(&self, k: usize) -> Vec<MemoryEntry> {
         let q = self.short.read();
-        q.iter().rev().take(k).cloned().collect::<Vec<_>>().into_iter().rev().collect()
+        q.iter()
+            .rev()
+            .take(k)
+            .cloned()
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect()
     }
 
     pub fn persist(&self, agent_id: &str, entry: &MemoryEntry) -> Result<(), AgentError> {
-        if let Some(lt) = &self.long { lt.append(agent_id, entry)?; }
+        if let Some(lt) = &self.long {
+            lt.append(agent_id, entry)?;
+        }
         Ok(())
     }
 
-    pub fn recall(&self, agent_id: &str, query: &str, k: usize) -> Result<Vec<MemoryEntry>, AgentError> {
-        match &self.long { Some(lt) => lt.recall(agent_id, query, k), None => Ok(Vec::new()) }
+    pub fn recall(
+        &self,
+        agent_id: &str,
+        query: &str,
+        k: usize,
+    ) -> Result<Vec<MemoryEntry>, AgentError> {
+        match &self.long {
+            Some(lt) => lt.recall(agent_id, query, k),
+            None => Ok(Vec::new()),
+        }
     }
 }
 
@@ -88,9 +112,24 @@ mod tests {
     #[test]
     fn push_evicts_oldest() {
         let m = MemoryStore::with_capacity(2, None);
-        m.push(MemoryEntry { role: "u".into(), content: "1".into(), ts: Instant::now(), tags: Default::default() });
-        m.push(MemoryEntry { role: "u".into(), content: "2".into(), ts: Instant::now(), tags: Default::default() });
-        m.push(MemoryEntry { role: "u".into(), content: "3".into(), ts: Instant::now(), tags: Default::default() });
+        m.push(MemoryEntry {
+            role: "u".into(),
+            content: "1".into(),
+            ts: Instant::now(),
+            tags: Default::default(),
+        });
+        m.push(MemoryEntry {
+            role: "u".into(),
+            content: "2".into(),
+            ts: Instant::now(),
+            tags: Default::default(),
+        });
+        m.push(MemoryEntry {
+            role: "u".into(),
+            content: "3".into(),
+            ts: Instant::now(),
+            tags: Default::default(),
+        });
         let r = m.recent(10);
         assert_eq!(r.len(), 2);
         assert_eq!(r[0].content, "2");
@@ -100,13 +139,31 @@ mod tests {
     #[test]
     fn noop_long_term_is_no_op() {
         let s = NoopLongTermStore;
-        s.append("a", &MemoryEntry { role: "u".into(), content: "x".into(), ts: Instant::now(), tags: Default::default() }).unwrap();
+        s.append(
+            "a",
+            &MemoryEntry {
+                role: "u".into(),
+                content: "x".into(),
+                ts: Instant::now(),
+                tags: Default::default(),
+            },
+        )
+        .unwrap();
         assert!(s.recall("a", "x", 5).unwrap().is_empty());
     }
 
     #[test]
     fn persist_with_no_long_term_is_ok() {
         let m = MemoryStore::default();
-        m.persist("a", &MemoryEntry { role: "u".into(), content: "x".into(), ts: Instant::now(), tags: Default::default() }).unwrap();
+        m.persist(
+            "a",
+            &MemoryEntry {
+                role: "u".into(),
+                content: "x".into(),
+                ts: Instant::now(),
+                tags: Default::default(),
+            },
+        )
+        .unwrap();
     }
 }

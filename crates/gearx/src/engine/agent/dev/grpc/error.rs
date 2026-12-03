@@ -18,9 +18,7 @@ pub fn agent_to_status(err: AgentError) -> Status {
         AgentError::Tool { name, source } => {
             Status::failed_precondition(format!("tool {name}: {source}"))
         }
-        AgentError::Timeout(d) => {
-            Status::deadline_exceeded(format!("agent timed out after {d:?}"))
-        }
+        AgentError::Timeout(d) => Status::deadline_exceeded(format!("agent timed out after {d:?}")),
     }
 }
 
@@ -32,9 +30,7 @@ fn llm_to_status(err: LlmError) -> Status {
         LlmError::Network(_) => Status::unavailable("network error"),
         LlmError::Server(_) => Status::internal("upstream LLM error"),
         LlmError::InvalidProviderOutput(_) => Status::internal("invalid provider output"),
-        LlmError::ContextOverflow { .. } => {
-            Status::invalid_argument("context overflow")
-        }
+        LlmError::ContextOverflow { .. } => Status::invalid_argument("context overflow"),
         LlmError::Cancelled => Status::cancelled("LLM cancelled"),
     }
 }

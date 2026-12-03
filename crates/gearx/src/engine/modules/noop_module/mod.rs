@@ -1,13 +1,11 @@
 //! NoopModule: a Module that does nothing. Proves the kernel + Module pattern
 //! works end-to-end. Replaced in Plan 1 by real modules.
 
-use std::sync::OnceLock;
 use smallvec::SmallVec;
+use std::sync::OnceLock;
 
-use crate::engine::kernel::module::{
-    HostEnv, Module, ModuleError, ModuleId_const, ModuleManifest,
-};
 use crate::engine::kernel::agent_core::tool::ToolRegistry;
+use crate::engine::kernel::module::{HostEnv, Module, ModuleError, ModuleId_const, ModuleManifest};
 
 pub struct NoopModule;
 

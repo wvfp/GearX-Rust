@@ -40,7 +40,8 @@ fn main() {
 
     // Slice the wall layer into chunks (10/16 = 1 chunk).
     let wall_layer = &tm.layers[1];
-    let chunk = TilemapChunk::slice_from(&wall_layer.tiles, wall_layer.width, wall_layer.height, 0, 0);
+    let chunk =
+        TilemapChunk::slice_from(&wall_layer.tiles, wall_layer.width, wall_layer.height, 0, 0);
     let solid_count = chunk.tiles.iter().filter(|t| t.solid).count();
     println!(
         "wall chunk(0,0): {}x{} tiles, {} solid (out of {})",

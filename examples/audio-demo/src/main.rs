@@ -39,7 +39,11 @@ fn main() -> anyhow::Result<()> {
                     let mut am = world.resource_mut::<AudioManager>();
                     am.play_looping(id)
                 };
-                println!("[{:.2}s] looping started (handle={})", start.elapsed().as_secs_f32(), h.0);
+                println!(
+                    "[{:.2}s] looping started (handle={})",
+                    start.elapsed().as_secs_f32(),
+                    h.0
+                );
             }
             "m" | "M" => {
                 let mut am = world.resource_mut::<AudioManager>();

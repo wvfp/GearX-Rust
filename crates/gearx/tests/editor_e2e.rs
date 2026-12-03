@@ -1,3 +1,5 @@
+#![cfg(feature = "editor")]
+
 //! E1.1 editor_e2e — integration tests for the in-engine editor state machine.
 //!
 //! Plan E1.1 验收: 4 e2e tests covering boot / mode flag / state transitions / quit.
@@ -14,7 +16,11 @@ fn editor_app_starts_in_editor_mode() {
 #[test]
 fn play_flag_transitions_to_playing() {
     // 模拟 main() 的 arg 解析: --play 触发 play()
-    let args = ["gearx".to_string(), "--play".to_string(), "foo.ron".to_string()];
+    let args = [
+        "gearx".to_string(),
+        "--play".to_string(),
+        "foo.ron".to_string(),
+    ];
     let play_scene = args
         .iter()
         .position(|a| a == "--play")

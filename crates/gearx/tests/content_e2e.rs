@@ -33,13 +33,7 @@ fn load_fixture_font() -> FontAtlas {
 fn tile_layer_set_get_roundtrip() {
     let mut layer = TileLayer::new(4, 3);
     layer.set(1, 2, Tile::solid_with_id(7));
-    assert_eq!(
-        layer.get(1, 2).copied(),
-        Some(Tile {
-            id: 7,
-            solid: true
-        })
-    );
+    assert_eq!(layer.get(1, 2).copied(), Some(Tile { id: 7, solid: true }));
     assert_eq!(layer.get(0, 0).copied(), Some(Tile::empty()));
     assert!(layer.get(10, 10).is_none(), "out of bounds → None");
 }
@@ -59,7 +53,7 @@ fn chunk_slices_layer_correctly() {
     let mut layer = TileLayer::new(20, 20);
     for y in 0..20 {
         for x in 0..20 {
-            layer.set(x, y, Tile::new((y * 20 + x) as u32));
+            layer.set(x, y, Tile::new(y * 20 + x));
         }
     }
     let chunk = TilemapChunk::slice_from(&layer.tiles, 20, 20, 0, 0);

@@ -39,8 +39,12 @@ fn main() -> anyhow::Result<()> {
 
     // 用 mode 演示 E1.1 状态机工作
     match app.mode() {
-        EditorMode::Editor => tracing::info!(target: "gearx", "running in Editor mode (chrome + panels)"),
-        EditorMode::Playing => tracing::info!(target: "gearx", "running in Playing mode (game loop)"),
+        EditorMode::Editor => {
+            tracing::info!(target: "gearx", "running in Editor mode (chrome + panels)")
+        }
+        EditorMode::Playing => {
+            tracing::info!(target: "gearx", "running in Playing mode (game loop)")
+        }
         EditorMode::Paused => tracing::info!(target: "gearx", "running in Paused mode"),
     }
 

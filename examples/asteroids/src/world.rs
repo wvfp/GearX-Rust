@@ -124,10 +124,10 @@ fn spawn_asteroid(world: &mut World, idx: usize, rng: &mut StdRng) -> Entity {
 /// `Res<InputState>` (engine-owned). Callers can add it to their own
 /// `Schedule` if they have the resource.
 pub fn asteroid_schedule() -> Schedule {
+    use super::systems::{asteroid_spin_system, wrap_around_system};
     use gearx::engine::ecs::systems::{
         aabb_update_system, acceleration_system, lifetime_system, velocity_system,
     };
-    use super::systems::{asteroid_spin_system, wrap_around_system};
 
     let mut schedule = Schedule::default();
     schedule.add_systems(

@@ -4,9 +4,7 @@
 //! `send_command` / `recv_event` API that hides the length-delimited
 //! JSON framing.
 
-use crate::engine::agent::dev::protocol::{
-    decode_frame, encode_frame, HostCommand, HostEvent,
-};
+use crate::engine::agent::dev::protocol::{decode_frame, encode_frame, HostCommand, HostEvent};
 use crate::engine::kernel::platform::ipc::{IpcChannel, IpcError};
 
 pub struct EngineHostClient {
@@ -87,10 +85,7 @@ mod tests {
             Ok(())
         }
         async fn recv(&self) -> Result<Vec<u8>, IpcError> {
-            self.inbound
-                .lock()
-                .pop_front()
-                .ok_or(IpcError::Closed)
+            self.inbound.lock().pop_front().ok_or(IpcError::Closed)
         }
     }
 
@@ -99,10 +94,7 @@ mod tests {
         let chan = ScriptedChannel::new(vec![]);
         let outbound = chan.outbound.clone();
         let client = EngineHostClient::from_boxed(Box::new(chan));
-        client
-            .send_command(HostCommand::ListAgents)
-            .await
-            .unwrap();
+        client.send_command(HostCommand::ListAgents).await.unwrap();
         let sent = outbound.lock();
         assert_eq!(sent.len(), 1);
         // The frame is `len:u32 BE || json`. Strip the prefix and parse.
@@ -117,13 +109,16 @@ mod tests {
     #[tokio::test]
     async fn recv_event_decodes_one_frame() {
         // Pre-encode a "fake" reply the server would have sent.
-        let frame = encode_frame(&serde_json::to_value(&HostEvent::Agents {
-            items: vec![AgentSummary {
-                id: "guide".into(),
-                name: "Guide".into(),
-                backstory: "help".into(),
-            }],
-        }).unwrap());
+        let frame = encode_frame(
+            &serde_json::to_value(&HostEvent::Agents {
+                items: vec![AgentSummary {
+                    id: "guide".into(),
+                    name: "Guide".into(),
+                    backstory: "help".into(),
+                }],
+            })
+            .unwrap(),
+        );
         let chan = ScriptedChannel::new(vec![frame]);
         let mut client = EngineHostClient::from_boxed(Box::new(chan));
         let ev = client.recv_event().await.unwrap();

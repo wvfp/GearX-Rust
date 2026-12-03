@@ -9,9 +9,11 @@ pub use gearx_kernel_types::{
 };
 pub use gearx_sdk_macros::tool;
 
-pub mod manifest;
-pub mod host;
 pub mod builder;
+pub mod host;
+pub mod manifest;
 
-pub use manifest::{ManifestBuilder, parse_manifest_toml};
-pub use builder::{inject_manifest, inject_via_build_script, read_manifest_from_wasm, list_exports};
+pub use builder::{
+    inject_manifest, inject_via_build_script, list_exports, read_manifest_from_wasm,
+};
+pub use manifest::{parse_manifest_toml, ManifestBuilder};

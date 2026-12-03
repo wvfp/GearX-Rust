@@ -11,12 +11,23 @@ use super::state::InputState;
 pub enum InputDelta {
     KeyPressed(winit::keyboard::KeyCode),
     KeyReleased(winit::keyboard::KeyCode),
-    MouseMoved { x: f32, y: f32 },
-    MouseDelta { dx: f32, dy: f32 },
+    MouseMoved {
+        x: f32,
+        y: f32,
+    },
+    MouseDelta {
+        dx: f32,
+        dy: f32,
+    },
     MouseButtonPressed(MB),
     MouseButtonReleased(MB),
-    MouseScrolled { dx: f32, dy: f32 },
-    GamepadConnected { name: String },
+    MouseScrolled {
+        dx: f32,
+        dy: f32,
+    },
+    GamepadConnected {
+        name: String,
+    },
     GamepadDisconnected,
     GamepadButtonPressed(super::button::GamepadButton),
     GamepadButtonReleased(super::button::GamepadButton),
@@ -46,9 +57,7 @@ pub(crate) fn translate(event: &WindowEvent) -> Vec<InputDelta> {
                 y: *y as f32,
             });
         }
-        WindowEvent::PointerButton {
-            state, button, ..
-        } => {
+        WindowEvent::PointerButton { state, button, .. } => {
             let mb = match button {
                 ButtonSource::Mouse(WinitMB::Left) => MB::Left,
                 ButtonSource::Mouse(WinitMB::Right) => MB::Right,
@@ -152,6 +161,12 @@ impl InputState {
                 self.gamepad.right_trigger = right_trigger;
             }
         }
+    }
+
+    /// Clear per-frame edges after the frame ran. Same effect as
+    /// [`Self::begin_frame`] but named for the runtime call order.
+    pub fn end_frame(&mut self) {
+        self.begin_frame();
     }
 
     pub fn begin_frame(&mut self) {

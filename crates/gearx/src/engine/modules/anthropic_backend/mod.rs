@@ -6,10 +6,10 @@
 //!   - `auth`     — `x-api-key` header + `anthropic-version` header
 //!   - `framing`  — SSE, parsed by `AnthropicAccumulator`
 
-pub mod protocol;
-pub mod endpoint;
 pub mod auth;
 pub mod backend;
+pub mod endpoint;
+pub mod protocol;
 
 use std::sync::OnceLock;
 

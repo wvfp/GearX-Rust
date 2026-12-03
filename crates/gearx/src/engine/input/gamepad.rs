@@ -82,8 +82,8 @@ pub fn poll_gamepad(state: &mut GamepadState) {
 
 #[cfg(feature = "input-gamepad")]
 fn map_button(b: gilrs::ev::Button) -> Option<super::button::GamepadButton> {
-    use gilrs::ev::Button as Gb;
     use super::button::GamepadButton;
+    use gilrs::ev::Button as Gb;
     match b {
         Gb::South => Some(GamepadButton::South),
         Gb::East => Some(GamepadButton::East),

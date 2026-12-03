@@ -41,12 +41,18 @@ impl WasmModule {
         Self { instance, manifest }
     }
 
-    pub fn wasm_manifest(&self) -> &WasmModuleManifest { self.instance.manifest() }
-    pub fn instance(&self) -> &WasmInstance { &self.instance }
+    pub fn wasm_manifest(&self) -> &WasmModuleManifest {
+        self.instance.manifest()
+    }
+    pub fn instance(&self) -> &WasmInstance {
+        &self.instance
+    }
 }
 
 impl Module for WasmModule {
-    fn manifest(&self) -> &ModuleManifest { &self.manifest }
+    fn manifest(&self) -> &ModuleManifest {
+        &self.manifest
+    }
 
     fn install(&self, env: &mut HostEnv<'_>) -> Result<(), ModuleError> {
         for spec in &self.manifest.tools {
@@ -54,7 +60,12 @@ impl Module for WasmModule {
             let description = spec.description.clone();
             let schema = spec.schema.clone();
             let instance = self.instance.clone();
-            let tool = WasmToolAdapter { name, description, schema, instance };
+            let tool = WasmToolAdapter {
+                name,
+                description,
+                schema,
+                instance,
+            };
             env.tools.register_erased(Box::new(tool));
         }
         Ok(())
@@ -98,11 +109,10 @@ impl ErasedTool for WasmToolAdapter {
         // permission from the manifest.
         crate::engine::kernel::module::Permission::WorldRead
     }
-    fn schema(&self) -> serde_json::Value { self.schema.clone() }
-    fn invoke_json(
-        &self,
-        args: serde_json::Value,
-    ) -> Result<serde_json::Value, AgentError> {
+    fn schema(&self) -> serde_json::Value {
+        self.schema.clone()
+    }
+    fn invoke_json(&self, args: serde_json::Value) -> Result<serde_json::Value, AgentError> {
         self.instance
             .invoke_tool(&self.name, args)
             .map_err(|e| AgentError::Tool {
@@ -206,11 +216,7 @@ mod tests {
         let mut exports = ExportSection::new();
         exports.export("memory", ExportKind::Memory, 0);
         exports.export("start", ExportKind::Func, 0);
-        exports.export(
-            &format!("gearx_tool_{tool_name}"),
-            ExportKind::Func,
-            1,
-        );
+        exports.export(&format!("gearx_tool_{tool_name}"), ExportKind::Func, 1);
         module.section(&exports);
 
         // Code bodies.
@@ -280,13 +286,19 @@ mod tests {
             let mut e = env(&mut tools, &mut backends, &memory, &mut prompt, &span);
             m.install(&mut e).unwrap();
         }
-        assert!(tools.get("echo").is_some(), "tool should be registered after install");
+        assert!(
+            tools.get("echo").is_some(),
+            "tool should be registered after install"
+        );
 
         {
             let mut e = env(&mut tools, &mut backends, &memory, &mut prompt, &span);
             m.uninstall(&mut e).unwrap();
         }
-        assert!(tools.get("echo").is_none(), "tool should be removed after uninstall");
+        assert!(
+            tools.get("echo").is_none(),
+            "tool should be removed after uninstall"
+        );
     }
 
     /// The engine's `WasmInstance::invoke_tool` writes args to linear

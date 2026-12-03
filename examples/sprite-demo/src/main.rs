@@ -17,11 +17,7 @@ fn main() -> Result<()> {
             tracing_subscriber::EnvFilter::builder()
                 .with_default_directive(tracing_subscriber::filter::LevelFilter::INFO.into())
                 .from_env_lossy()
-                .add_directive(
-                    "wgpu_hal=OFF"
-                        .parse()
-                        .expect("valid filter directive"),
-                ),
+                .add_directive("wgpu_hal=OFF".parse().expect("valid filter directive")),
         )
         .with_target(true)
         .init();
@@ -61,6 +57,7 @@ fn main() -> Result<()> {
             Ok((surface, mut encoder, view)) => {
                 state.render_frame(
                     &mut world,
+                    &eng.render_backend().device,
                     &view,
                     &mut encoder,
                     &eng.render_backend().queue,

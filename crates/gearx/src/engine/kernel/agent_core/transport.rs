@@ -41,17 +41,15 @@ pub fn parse_sse_chunk(buf: &str) -> Vec<SseFrame> {
     let mut id: Option<String> = None;
     let mut has_event = false;
 
-    let flush = |
-        event: &mut Option<String>,
-        data: &mut Vec<String>,
-        id: &mut Option<String>,
-        out: &mut Vec<SseFrame>,
-        has_event: &mut bool,
-    | {
+    let flush = |event: &mut Option<String>,
+                 data: &mut Vec<String>,
+                 id: &mut Option<String>,
+                 out: &mut Vec<SseFrame>,
+                 has_event: &mut bool| {
         if data.is_empty() && !*has_event {
             return;
         }
-        let data = data.drain(..).collect::<Vec<_>>().join("\n");
+        let data = std::mem::take(data).join("\n");
         out.push(SseFrame {
             event: event.take(),
             data,
@@ -63,7 +61,13 @@ pub fn parse_sse_chunk(buf: &str) -> Vec<SseFrame> {
     for raw_line in buf.split('\n') {
         let line = raw_line.trim_end_matches('\r');
         if line.is_empty() {
-            flush(&mut event, &mut data_lines, &mut id, &mut out, &mut has_event);
+            flush(
+                &mut event,
+                &mut data_lines,
+                &mut id,
+                &mut out,
+                &mut has_event,
+            );
             continue;
         }
         if let Some(rest) = line.strip_prefix("data:") {

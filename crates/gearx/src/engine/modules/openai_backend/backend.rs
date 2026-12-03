@@ -28,8 +28,13 @@ pub struct OpenAIBackend {
 impl OpenAIBackend {
     /// Build a backend that uses a real `reqwest::Client` (default).
     pub fn new(endpoint: OpenAIEndpoint, auth: OpenAIAuth) -> Self {
-        let transport: Arc<dyn Transport> = Arc::new(ReqwestTransport::new(Duration::from_secs(120)));
-        Self { endpoint, auth, transport }
+        let transport: Arc<dyn Transport> =
+            Arc::new(ReqwestTransport::new(Duration::from_secs(120)));
+        Self {
+            endpoint,
+            auth,
+            transport,
+        }
     }
 
     /// Build a backend with a custom transport (used by tests to plug in
@@ -39,7 +44,11 @@ impl OpenAIBackend {
         auth: OpenAIAuth,
         transport: Arc<dyn Transport>,
     ) -> Self {
-        Self { endpoint, auth, transport }
+        Self {
+            endpoint,
+            auth,
+            transport,
+        }
     }
 
     pub fn from_env(endpoint: OpenAIEndpoint) -> Result<Self, LlmError> {
@@ -50,7 +59,9 @@ impl OpenAIBackend {
 
 #[async_trait]
 impl LlmBackend for OpenAIBackend {
-    fn name(&self) -> &str { "openai" }
+    fn name(&self) -> &str {
+        "openai"
+    }
 
     async fn complete(&self, req: LlmRequest) -> Result<LlmResponse, LlmError> {
         // LlmRequest.tools is `Vec<serde_json::Value>` — the body builder
@@ -77,13 +88,18 @@ impl LlmBackend for OpenAIBackend {
                 .await
                 .map_err(|e| LlmError::Network(e.to_string()))?;
             match r.status {
-                429 => Err(LlmError::RateLimited { retry_after: Duration::from_secs(1) }),
+                429 => Err(LlmError::RateLimited {
+                    retry_after: Duration::from_secs(1),
+                }),
                 s if (500..600).contains(&s) => Err(LlmError::Server(format!("HTTP {s}"))),
                 s if !(200..300).contains(&s) => {
                     if s == 401 || s == 403 {
                         Err(LlmError::Auth(format!("HTTP {s}: {}", r.body_sse)))
                     } else {
-                        Err(LlmError::InvalidRequest(format!("HTTP {s}: {}", r.body_sse)))
+                        Err(LlmError::InvalidRequest(format!(
+                            "HTTP {s}: {}",
+                            r.body_sse
+                        )))
                     }
                 }
                 _ => Ok(r),
@@ -103,13 +119,18 @@ impl LlmBackend for OpenAIBackend {
             for line in event.lines() {
                 if let Some(rest) = line.strip_prefix("data:") {
                     let data = rest.trim();
-                    if data == "[DONE]" { return Ok(acc.finish()); }
-                    if data.is_empty() { continue; }
-                    let chunk: OpenAIChatChunk = serde_json::from_str(data)
-                        .map_err(|e| LlmError::InvalidProviderOutput(
-                            format!("SSE JSON: {e}; data={data}")
-                        ))?;
-                    if let Some(resp) = acc.apply(chunk) { return Ok(resp); }
+                    if data == "[DONE]" {
+                        return Ok(acc.finish());
+                    }
+                    if data.is_empty() {
+                        continue;
+                    }
+                    let chunk: OpenAIChatChunk = serde_json::from_str(data).map_err(|e| {
+                        LlmError::InvalidProviderOutput(format!("SSE JSON: {e}; data={data}"))
+                    })?;
+                    if let Some(resp) = acc.apply(chunk) {
+                        return Ok(resp);
+                    }
                 }
             }
         }
@@ -139,7 +160,9 @@ mod tests {
     #[test]
     fn body_serializes_with_user_message() {
         let req = single_user_request("gpt-4o-mini", "hi");
-        let tools = vec![json!({ "name": "echo", "description": "echo", "parameters": { "type": "object" } })];
+        let tools = vec![
+            json!({ "name": "echo", "description": "echo", "parameters": { "type": "object" } }),
+        ];
         let body = OpenAIChatBody::from_request(&req, &tools);
         let s = serde_json::to_value(&body).unwrap();
         assert_eq!(s["model"], "gpt-4o-mini");

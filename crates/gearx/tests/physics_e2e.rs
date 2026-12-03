@@ -86,10 +86,16 @@ fn dynamic_body_falls_under_gravity() {
     // y(1s) = 10 - 0.5 * 9.81 ≈ 5.10 by kinematic eqn. rapier's solver
     // can land slightly off (we got 5.24 in the test) — anything well
     // below the start position confirms gravity is wired up.
-    assert!(transform.translation.y < 9.5,
-            "body must have fallen meaningfully, got y={}", transform.translation.y);
-    assert!(transform.translation.y < 10.0,
-            "body must have moved (y<10), got y={}", transform.translation.y);
+    assert!(
+        transform.translation.y < 9.5,
+        "body must have fallen meaningfully, got y={}",
+        transform.translation.y
+    );
+    assert!(
+        transform.translation.y < 10.0,
+        "body must have moved (y<10), got y={}",
+        transform.translation.y
+    );
 }
 
 // ─── Test 3: static (fixed) body doesn't move ──────────────────────────
@@ -101,7 +107,9 @@ fn fixed_body_does_not_move() {
     let entity = spawn_body(
         &mut world,
         Vec3::new(0.0, 5.0, 0.0),
-        Some(RigidBody { kind: RigidBodyKind::Fixed }),
+        Some(RigidBody {
+            kind: RigidBodyKind::Fixed,
+        }),
         None,
     );
 
@@ -113,8 +121,11 @@ fn fixed_body_does_not_move() {
 
     let transform = world.entity(entity).get::<TransformComponent>().unwrap();
     assert!((transform.translation.x).abs() < 1e-3);
-    assert!((transform.translation.y - 5.0).abs() < 1e-3,
-            "fixed body must stay at y=5, got y={}", transform.translation.y);
+    assert!(
+        (transform.translation.y - 5.0).abs() < 1e-3,
+        "fixed body must stay at y=5, got y={}",
+        transform.translation.y
+    );
 }
 
 // ─── Test 4: static collision (dynamic lands on fixed ground) ──────────
@@ -130,7 +141,9 @@ fn dynamic_ball_rests_on_fixed_ground() {
     spawn_body(
         &mut world,
         Vec3::new(0.0, 0.0, 0.0),
-        Some(RigidBody { kind: RigidBodyKind::Fixed }),
+        Some(RigidBody {
+            kind: RigidBodyKind::Fixed,
+        }),
         Some(Collider {
             shape: ColliderShape::Cuboid { hx: 10.0, hy: 0.5 },
             density: 1.0,
@@ -141,7 +154,9 @@ fn dynamic_ball_rests_on_fixed_ground() {
     let ball = spawn_body(
         &mut world,
         Vec3::new(0.0, 2.0, 0.0),
-        Some(RigidBody { kind: RigidBodyKind::Dynamic }),
+        Some(RigidBody {
+            kind: RigidBodyKind::Dynamic,
+        }),
         Some(Collider {
             shape: ColliderShape::Ball { radius: 0.5 },
             density: 1.0,
@@ -161,10 +176,16 @@ fn dynamic_ball_rests_on_fixed_ground() {
     let transform = world.entity(ball).get::<TransformComponent>().unwrap();
     // Ball bottom should be at y ≈ 0.5 (sitting on top of ground).
     // Allow some bounce/penetration tolerance.
-    assert!(transform.translation.y >= 0.3,
-            "ball should be resting on ground, got y={}", transform.translation.y);
-    assert!(transform.translation.y < 2.5,
-            "ball must have moved down from y=2, got y={}", transform.translation.y);
+    assert!(
+        transform.translation.y >= 0.3,
+        "ball should be resting on ground, got y={}",
+        transform.translation.y
+    );
+    assert!(
+        transform.translation.y < 2.5,
+        "ball must have moved down from y=2, got y={}",
+        transform.translation.y
+    );
 }
 
 // ─── Test 5: despawn cleanup ───────────────────────────────────────────
@@ -181,8 +202,10 @@ fn despawn_removes_body_from_map() {
     // After first sync, the body should be in the map.
     {
         let physics = world.resource::<PhysicsWorld>();
-        assert!(physics.body_map.contains_key(&entity),
-                "body should be in map after sync");
+        assert!(
+            physics.body_map.contains_key(&entity),
+            "body should be in map after sync"
+        );
     }
 
     // Despawn the entity.
@@ -193,8 +216,10 @@ fn despawn_removes_body_from_map() {
     // schedule doesn't panic on it).
     world.insert_resource(FrameTime(FIXED_DT_VALUE));
     schedule.run(&mut world);
-    assert!(world.get_entity(entity).is_err(),
-            "despawned entity should not be retrievable");
+    assert!(
+        world.get_entity(entity).is_err(),
+        "despawned entity should not be retrievable"
+    );
 }
 
 // ─── Test 6: PhysicsHandle is attached after sync ──────────────────────
@@ -208,7 +233,10 @@ fn physics_handle_attached_after_sync() {
     schedule.run(&mut world);
 
     let handle = world.entity(entity).get::<PhysicsHandle>();
-    assert!(handle.is_some(), "PhysicsHandle must be attached after sync");
+    assert!(
+        handle.is_some(),
+        "PhysicsHandle must be attached after sync"
+    );
     let h = handle.unwrap();
     // Raw (idx, gen) must be non-zero for a real allocation. Rapier
     // allocates the handle at index 0 by default, so just verify
@@ -218,7 +246,10 @@ fn physics_handle_attached_after_sync() {
     let physics = world.resource::<PhysicsWorld>();
     let rapier = physics.rapier.as_ref().expect("rapier world present");
     let body = rapier.bodies.get(rb_handle);
-    assert!(body.is_some(), "rapier body must exist at the stored handle");
+    assert!(
+        body.is_some(),
+        "rapier body must exist at the stored handle"
+    );
 }
 
 // ─── helper ────────────────────────────────────────────────────────────

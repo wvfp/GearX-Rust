@@ -9,7 +9,12 @@ pub struct GpuBuffer<T: bytemuck::Pod> {
 }
 
 impl<T: bytemuck::Pod> GpuBuffer<T> {
-    pub fn new(device: &wgpu::Device, label: &str, usage: wgpu::BufferUsages, contents: &[T]) -> Self {
+    pub fn new(
+        device: &wgpu::Device,
+        label: &str,
+        usage: wgpu::BufferUsages,
+        contents: &[T],
+    ) -> Self {
         let bytes = bytemuck::cast_slice(contents);
         let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some(label),

@@ -69,7 +69,9 @@ pub struct ReplayTransport {
 impl ReplayTransport {
     /// Build a transport from an in-memory list of cassettes.
     pub fn new(cassettes: Vec<Cassette>) -> Self {
-        Self { queue: cassettes.into() }
+        Self {
+            queue: cassettes.into(),
+        }
     }
 
     /// Build a transport by loading cassettes from disk. Panics if any

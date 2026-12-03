@@ -6,9 +6,7 @@ use tokio_stream::StreamExt;
 use tonic::transport::Channel;
 use tonic::{Request, Status};
 
-use super::{
-    AgentSummary, EngineHostClientProto, Event, ListToolsResponse, ToolSummary,
-};
+use super::{AgentSummary, EngineHostClientProto, Event, ListToolsResponse, ToolSummary};
 
 /// Typed wrapper over the generated `EngineHostClient`. The gRPC
 /// counterpart of the Plan 4 `EngineHostClient` (JSON/TCP).
@@ -17,8 +15,7 @@ pub struct EngineHostGrpcClient {
     addr: SocketAddr,
 }
 
-pub type EventStream =
-    Pin<Box<dyn Stream<Item = Result<Event, Status>> + Send + 'static>>;
+pub type EventStream = Pin<Box<dyn Stream<Item = Result<Event, Status>> + Send + 'static>>;
 
 impl EngineHostGrpcClient {
     pub async fn connect(addr: SocketAddr) -> Result<Self, tonic::transport::Error> {
@@ -27,7 +24,9 @@ impl EngineHostGrpcClient {
         Ok(Self { inner, addr })
     }
 
-    pub fn addr(&self) -> SocketAddr { self.addr }
+    pub fn addr(&self) -> SocketAddr {
+        self.addr
+    }
 
     pub async fn list_agents(&mut self) -> Result<Vec<AgentSummary>, Status> {
         let resp = self.inner.list_agents(Request::new(())).await?;
@@ -40,11 +39,7 @@ impl EngineHostGrpcClient {
         Ok(items)
     }
 
-    pub async fn prompt(
-        &mut self,
-        agent: &str,
-        text: &str,
-    ) -> Result<EventStream, Status> {
+    pub async fn prompt(&mut self, agent: &str, text: &str) -> Result<EventStream, Status> {
         let req = super::PromptRequest {
             agent_id: agent.to_string(),
             text: text.to_string(),
@@ -55,7 +50,9 @@ impl EngineHostGrpcClient {
     }
 
     pub async fn reset(&mut self, agent: &str) -> Result<(), Status> {
-        let req = super::ResetRequest { agent_id: agent.to_string() };
+        let req = super::ResetRequest {
+            agent_id: agent.to_string(),
+        };
         self.inner.reset(Request::new(req)).await?;
         Ok(())
     }
@@ -67,18 +64,15 @@ impl EngineHostGrpcClient {
 }
 
 #[allow(dead_code)]
-fn _force_stream_ext_in_scope() -> Option<tokio_stream::wrappers::ReceiverStream<Result<Event, Status>>> {
+fn _force_stream_ext_in_scope(
+) -> Option<tokio_stream::wrappers::ReceiverStream<Result<Event, Status>>> {
     None
 }
 
 impl EngineHostGrpcClient {
     /// Collect the full `Event` stream of a `prompt` into a Vec,
     /// stopping at the first `Done` or `Error`.
-    pub async fn prompt_collect(
-        &mut self,
-        agent: &str,
-        text: &str,
-    ) -> Result<Vec<Event>, Status> {
+    pub async fn prompt_collect(&mut self, agent: &str, text: &str) -> Result<Vec<Event>, Status> {
         let mut s = self.prompt(agent, text).await?;
         let mut out = Vec::new();
         while let Some(ev) = s.next().await {
@@ -88,7 +82,9 @@ impl EngineHostGrpcClient {
                 Some(super::event::Body::Done(_)) | Some(super::event::Body::Error(_))
             );
             out.push(ev);
-            if is_terminal { break; }
+            if is_terminal {
+                break;
+            }
         }
         Ok(out)
     }

@@ -17,10 +17,7 @@ use super::{
     ListToolsResponse, PromptRequest, ResetRequest, ToolSummary,
 };
 
-pub async fn serve(
-    state: Arc<HostState>,
-    addr: SocketAddr,
-) -> Result<(), tonic::transport::Error> {
+pub async fn serve(state: Arc<HostState>, addr: SocketAddr) -> Result<(), tonic::transport::Error> {
     let svc = EngineHostSvc { state };
     Server::builder()
         .add_service(EngineHostServerProto::new(svc))
@@ -32,17 +29,13 @@ struct EngineHostSvc {
     state: Arc<HostState>,
 }
 
-pub type EventStream =
-    Pin<Box<dyn Stream<Item = Result<Event, Status>> + Send + 'static>>;
+pub type EventStream = Pin<Box<dyn Stream<Item = Result<Event, Status>> + Send + 'static>>;
 
 #[tonic::async_trait]
 impl EngineHostTrait for EngineHostSvc {
     type PromptStream = EventStream;
 
-    async fn list_agents(
-        &self,
-        _req: Request<()>,
-    ) -> Result<Response<ListAgentsResponse>, Status> {
+    async fn list_agents(&self, _req: Request<()>) -> Result<Response<ListAgentsResponse>, Status> {
         let items = self
             .state
             .agents
@@ -56,10 +49,7 @@ impl EngineHostTrait for EngineHostSvc {
         Ok(Response::new(ListAgentsResponse { items }))
     }
 
-    async fn list_tools(
-        &self,
-        _req: Request<()>,
-    ) -> Result<Response<ListToolsResponse>, Status> {
+    async fn list_tools(&self, _req: Request<()>) -> Result<Response<ListToolsResponse>, Status> {
         let items = self
             .state
             .tools
@@ -88,10 +78,7 @@ impl EngineHostTrait for EngineHostSvc {
         Ok(Response::new(Box::pin(stream)))
     }
 
-    async fn reset(
-        &self,
-        req: Request<ResetRequest>,
-    ) -> Result<Response<()>, Status> {
+    async fn reset(&self, req: Request<ResetRequest>) -> Result<Response<()>, Status> {
         let ResetRequest { agent_id } = req.into_inner();
         self.state.histories.lock().await.remove(&agent_id);
         Ok(Response::new(()))
@@ -105,9 +92,9 @@ impl EngineHostTrait for EngineHostSvc {
 fn host_event_to_proto(ev: HostEvent) -> Result<Event, Status> {
     use HostEvent::*;
     let body = match ev {
-        TextDelta { content } => {
-            Some(super::event::Body::TextDelta(super::event::TextDelta { content }))
-        }
+        TextDelta { content } => Some(super::event::Body::TextDelta(super::event::TextDelta {
+            content,
+        })),
         ToolCall { id, name, args } => {
             let args = serde_json_to_prost_struct(args);
             Some(super::event::Body::ToolCall(super::event::ToolCall {
@@ -123,12 +110,8 @@ fn host_event_to_proto(ev: HostEvent) -> Result<Event, Status> {
                 content,
             }))
         }
-        Done { reason } => {
-            Some(super::event::Body::Done(super::event::Done { reason }))
-        }
-        Error { message } => {
-            Some(super::event::Body::Error(super::event::Error { message }))
-        }
+        Done { reason } => Some(super::event::Body::Done(super::event::Done { reason })),
+        Error { message } => Some(super::event::Body::Error(super::event::Error { message })),
         Agents { items } => Some(super::event::Body::Agents(super::event::Agents {
             items: items
                 .into_iter()
@@ -203,9 +186,13 @@ mod tests {
     use crate::engine::kernel::module::Permission;
 
     #[derive(serde::Deserialize)]
-    struct EchoArgs { message: String }
+    struct EchoArgs {
+        message: String,
+    }
     #[derive(serde::Serialize)]
-    struct EchoOut { echoed: String }
+    struct EchoOut {
+        echoed: String,
+    }
 
     async fn spawn_test_server() -> (SocketAddr, Arc<HostState>) {
         let mut backends = <BackendRegistry as Default>::default();
@@ -217,24 +204,24 @@ mod tests {
             "Echoes back the provided message.",
             Permission::WorldRead,
             serde_json::json!({"type": "object"}),
-            |args: EchoArgs| Ok(EchoOut { echoed: format!("echo:{}", args.message) }),
+            |args: EchoArgs| {
+                Ok(EchoOut {
+                    echoed: format!("echo:{}", args.message),
+                })
+            },
         );
 
         let mut state = HostState::new(backends, tools, "mock");
-        state.agents = vec![
-            AgentSummary {
-                id: "test.guide".into(),
-                name: "Guide".into(),
-                backstory: "A test agent for the gRPC smoke test.".into(),
-            },
-        ];
-        state.tools = vec![
-            ToolSummary {
-                name: "echo".into(),
-                description: "Echoes back the provided message.".into(),
-                owner_agent: Some("test.guide".into()),
-            },
-        ];
+        state.agents = vec![AgentSummary {
+            id: "test.guide".into(),
+            name: "Guide".into(),
+            backstory: "A test agent for the gRPC smoke test.".into(),
+        }];
+        state.tools = vec![ToolSummary {
+            name: "echo".into(),
+            description: "Echoes back the provided message.".into(),
+            owner_agent: Some("test.guide".into()),
+        }];
         let state = Arc::new(state);
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

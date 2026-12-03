@@ -16,8 +16,8 @@ use wasmtime::{Engine, Instance, Module, Store};
 
 use crate::engine::kernel::agent_core::backend::BackendRegistry;
 use crate::engine::kernel::agent_core::memory::MemoryStore;
-use crate::engine::kernel::agent_core::tool::ToolRegistry;
 use crate::engine::kernel::agent_core::prompt::PromptRegistry;
+use crate::engine::kernel::agent_core::tool::ToolRegistry;
 use crate::engine::kernel::module::Permission;
 
 use super::manifest::{WasmLoadError, WasmModuleManifest};
@@ -63,8 +63,8 @@ impl WasmInstance {
             }
         }
 
-        let module = Module::new(engine, wasm)
-            .map_err(|e| WasmLoadError::Instantiate(e.to_string()))?;
+        let module =
+            Module::new(engine, wasm).map_err(|e| WasmLoadError::Instantiate(e.to_string()))?;
         let mut store = Store::new(engine, host);
         // Provide stub imports for the v0.1 host API. Real implementations
         // (gated by the manifest's `permissions`) land in v0.2.
@@ -83,9 +83,7 @@ impl WasmInstance {
         // `gearx-sdk-macros` emits this exact name via `#[export_name]`).
         for spec in &manifest.tools {
             let export_name = format!("gearx_tool_{}", spec.name);
-            let found = instance
-                .get_export(&mut store, &export_name)
-                .is_some();
+            let found = instance.get_export(&mut store, &export_name).is_some();
             if !found {
                 tracing::warn!(
                     target: "gearx::wasm_loader",
@@ -102,7 +100,9 @@ impl WasmInstance {
         })
     }
 
-    pub fn manifest(&self) -> &WasmModuleManifest { &self.manifest }
+    pub fn manifest(&self) -> &WasmModuleManifest {
+        &self.manifest
+    }
 
     /// Invoke a tool by name with JSON args. Returns JSON result.
     ///
@@ -135,7 +135,9 @@ impl WasmInstance {
         let export_name = format!("gearx_tool_{name}");
 
         let mut store = self.store.lock();
-        let memory = self.instance.get_memory(&mut *store, "memory")
+        let memory = self
+            .instance
+            .get_memory(&mut *store, "memory")
             .ok_or_else(|| WasmLoadError::ToolFailed(name.into(), "no `memory` export".into()))?;
 
         // Grow the linear memory just enough to hold the args. The new
@@ -150,16 +152,19 @@ impl WasmInstance {
                 .map_err(|e| WasmLoadError::ToolFailed(name.into(), format!("memory.grow: {e}")))?;
         }
         let input_ptr = current_size;
-        memory.write(&mut *store, input_ptr, &args_bytes)
+        memory
+            .write(&mut *store, input_ptr, &args_bytes)
             .map_err(|e| WasmLoadError::ToolFailed(name.into(), format!("memory.write: {e}")))?;
 
         // Resolve the typed export.
-        let func = self.instance.get_func(&mut *store, &export_name)
-            .ok_or_else(|| WasmLoadError::ToolFailed(
-                name.into(),
-                format!("no export `{export_name}`"),
-            ))?;
-        let typed = func.typed::<(i32, i32), i64>(&*store)
+        let func = self
+            .instance
+            .get_func(&mut *store, &export_name)
+            .ok_or_else(|| {
+                WasmLoadError::ToolFailed(name.into(), format!("no export `{export_name}`"))
+            })?;
+        let typed = func
+            .typed::<(i32, i32), i64>(&*store)
             .map_err(|e| WasmLoadError::ToolFailed(name.into(), format!("typed: {e}")))?;
 
         // Invoke. Macro ABI: `extern "C" fn(i32, i32) -> i64`.
@@ -180,7 +185,8 @@ impl WasmInstance {
         let result_len = (result & 0xFFFF_FFFF) as usize;
 
         let mut result_bytes = vec![0u8; result_len];
-        memory.read(&*store, result_ptr, &mut result_bytes)
+        memory
+            .read(&*store, result_ptr, &mut result_bytes)
             .map_err(|e| WasmLoadError::ToolFailed(name.into(), format!("memory.read: {e}")))?;
 
         serde_json::from_slice(&result_bytes)
@@ -203,10 +209,7 @@ fn is_supported_in_v01(p: &Permission) -> bool {
 /// The returned `Vec<Extern>` is positional: one entry per *import slot*
 /// in the module, in declaration order. If the module declares the v0.1
 /// `__gearx_log` import we provide a stub; otherwise the list is empty.
-fn build_v01_host_imports(
-    store: &mut Store<HostState>,
-    module: &Module,
-) -> Vec<wasmtime::Extern> {
+fn build_v01_host_imports(store: &mut Store<HostState>, module: &Module) -> Vec<wasmtime::Extern> {
     use wasmtime::{Extern, Func};
 
     // `__gearx_log(level, ptr, len) -> ()` — v0.1: drop the message.
@@ -219,7 +222,9 @@ fn build_v01_host_imports(
     // `gearx` import module.
     let mut out = Vec::new();
     for imp in module.imports() {
-        if imp.module() != "gearx" { continue; }
+        if imp.module() != "gearx" {
+            continue;
+        }
         match imp.name() {
             "__gearx_log" => out.push(Extern::Func(log_fn.clone())),
             _ => {} // unknown v0.1 import: skip (v0.2 will reject)
@@ -238,7 +243,9 @@ mod tests {
         Module as WasmModuleEncoder, TypeSection, ValType,
     };
 
-    use super::super::manifest::{wrap_custom_section, find_manifest_section, MANIFEST_SECTION_NAME};
+    use super::super::manifest::{
+        find_manifest_section, wrap_custom_section, MANIFEST_SECTION_NAME,
+    };
 
     /// Build a minimal wasm module that exports `start` (no-op) and
     /// optionally `tool_<name>`. Used as a fixture for tests that need a

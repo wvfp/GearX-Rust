@@ -1,12 +1,10 @@
 //! RenderModule: wraps the existing `engine::render` (wgpu-backed) types
 //! behind the kernel `Module` trait.
 
-use std::sync::OnceLock;
 use smallvec::SmallVec;
+use std::sync::OnceLock;
 
-use crate::engine::kernel::module::{
-    HostEnv, Module, ModuleError, ModuleId_const, ModuleManifest,
-};
+use crate::engine::kernel::module::{HostEnv, Module, ModuleError, ModuleId_const, ModuleManifest};
 use semver::Version;
 
 pub const MODULE_ID: &str = "gearx/render_wgpu";
@@ -34,4 +32,4 @@ impl Module for RenderModule {
     }
 }
 
-pub use crate::engine::render as render;
+pub use crate::engine::render;

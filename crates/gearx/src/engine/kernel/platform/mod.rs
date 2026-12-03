@@ -1,8 +1,8 @@
 //! Cross-platform abstractions. Only `kernel/` may use `#[cfg(target_os=...)]`.
 
+pub mod app_data;
 pub mod ipc;
 pub mod path;
-pub mod app_data;
 pub mod tty;
 
-pub use ipc::{IpcChannel, IpcError, TcpLoopbackChannel, bind_loopback};
+pub use ipc::{bind_loopback, IpcChannel, IpcError, TcpLoopbackChannel};

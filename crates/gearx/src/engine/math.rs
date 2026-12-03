@@ -1,4 +1,4 @@
-pub use glam::{Vec2, Vec3, Vec4, Mat4, Quat, EulerRot};
+pub use glam::{EulerRot, Mat4, Quat, Vec2, Vec3, Vec4};
 
 #[inline]
 pub fn perspective(fov: f32, aspect: f32, near: f32, far: f32) -> Mat4 {

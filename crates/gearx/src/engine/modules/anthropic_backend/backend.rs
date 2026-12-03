@@ -58,7 +58,9 @@ impl AnthropicBackend {
 
 #[async_trait]
 impl LlmBackend for AnthropicBackend {
-    fn name(&self) -> &str { "anthropic" }
+    fn name(&self) -> &str {
+        "anthropic"
+    }
 
     async fn complete(&self, req: LlmRequest) -> Result<LlmResponse, LlmError> {
         let body = AnthropicBody::from_request(&req, &req.tools);
@@ -73,30 +75,31 @@ impl LlmBackend for AnthropicBackend {
                 .map_err(|e| LlmError::InvalidProviderOutput(e.to_string()))?,
         };
 
-        let response: RecordedResponse =
-            with_retry(3, Duration::from_millis(500), || async {
-                let r = self
-                    .transport
-                    .send(TransportRequest { ..t_req.clone() })
-                    .await
-                    .map_err(|e| LlmError::Network(e.to_string()))?;
-                match r.status {
-                    429 => Err(LlmError::RateLimited { retry_after: Duration::from_secs(1) }),
-                    s if (500..600).contains(&s) => Err(LlmError::Server(format!("HTTP {s}"))),
-                    s if !(200..300).contains(&s) => {
-                        if s == 401 || s == 403 {
-                            Err(LlmError::Auth(format!("HTTP {s}: {}", r.body_sse)))
-                        } else {
-                            Err(LlmError::InvalidRequest(format!(
-                                "HTTP {s}: {}",
-                                r.body_sse
-                            )))
-                        }
+        let response: RecordedResponse = with_retry(3, Duration::from_millis(500), || async {
+            let r = self
+                .transport
+                .send(TransportRequest { ..t_req.clone() })
+                .await
+                .map_err(|e| LlmError::Network(e.to_string()))?;
+            match r.status {
+                429 => Err(LlmError::RateLimited {
+                    retry_after: Duration::from_secs(1),
+                }),
+                s if (500..600).contains(&s) => Err(LlmError::Server(format!("HTTP {s}"))),
+                s if !(200..300).contains(&s) => {
+                    if s == 401 || s == 403 {
+                        Err(LlmError::Auth(format!("HTTP {s}: {}", r.body_sse)))
+                    } else {
+                        Err(LlmError::InvalidRequest(format!(
+                            "HTTP {s}: {}",
+                            r.body_sse
+                        )))
                     }
-                    _ => Ok(r),
                 }
-            })
-            .await?;
+                _ => Ok(r),
+            }
+        })
+        .await?;
 
         // Walk the SSE body. Anthropic SSE uses `event: <name>\ndata: <json>`
         // pairs; we only need the `data:` lines (the `type` field inside the

@@ -16,9 +16,11 @@ mod pb {
 // the `pb` module.
 pub use pb::{
     engine_host_client::EngineHostClient as EngineHostClientProto,
-    engine_host_server::{EngineHost as EngineHostTrait, EngineHostServer as EngineHostServerProto},
-    AgentSummary, Event, ListAgentsResponse, ListToolsResponse, PromptRequest, ResetRequest,
-    ByeRequest, ToolSummary,
+    engine_host_server::{
+        EngineHost as EngineHostTrait, EngineHostServer as EngineHostServerProto,
+    },
+    AgentSummary, ByeRequest, Event, ListAgentsResponse, ListToolsResponse, PromptRequest,
+    ResetRequest, ToolSummary,
 };
 
 /// Re-export the inner `event` module so callers can pattern-match

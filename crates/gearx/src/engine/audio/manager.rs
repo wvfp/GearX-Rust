@@ -108,7 +108,8 @@ impl AudioManager {
             Arc::unwrap_or_clone(sd)
         };
         if inner.play(sd).is_ok() {
-            self.live.insert(handle, kira::sound::PlaybackState::Playing);
+            self.live
+                .insert(handle, kira::sound::PlaybackState::Playing);
         }
         handle
     }
@@ -134,9 +135,7 @@ impl AudioManager {
             } else {
                 20.0 * (self.master_volume).log10()
             };
-            inner
-                .main_track()
-                .set_volume(db, kira::Tween::default());
+            inner.main_track().set_volume(db, kira::Tween::default());
         }
     }
 

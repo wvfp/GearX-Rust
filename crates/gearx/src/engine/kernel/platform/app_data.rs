@@ -16,18 +16,22 @@ pub fn app_data_dir() -> std::io::Result<PathBuf> {
         }
     }
     let base = if cfg!(target_os = "windows") {
-        PathBuf::from(std::env::var("APPDATA")
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::NotFound, format!("APPDATA: {e}")))?)
+        PathBuf::from(std::env::var("APPDATA").map_err(|e| {
+            std::io::Error::new(std::io::ErrorKind::NotFound, format!("APPDATA: {e}"))
+        })?)
     } else if cfg!(target_os = "macos") {
         let home = std::env::var("HOME")
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::NotFound, format!("HOME: {e}")))?;
-        PathBuf::from(home).join("Library").join("Application Support")
+        PathBuf::from(home)
+            .join("Library")
+            .join("Application Support")
     } else {
         if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
             PathBuf::from(xdg)
         } else {
-            let home = std::env::var("HOME")
-                .map_err(|e| std::io::Error::new(std::io::ErrorKind::NotFound, format!("HOME: {e}")))?;
+            let home = std::env::var("HOME").map_err(|e| {
+                std::io::Error::new(std::io::ErrorKind::NotFound, format!("HOME: {e}"))
+            })?;
             PathBuf::from(home).join(".local").join("share")
         }
     };

@@ -57,7 +57,11 @@ mod tests {
         let physics = world.resource::<PhysicsWorld>();
         // After one step, accumulator should be (0.020 - FIXED_DT).
         let expected_acc = 0.020 - super::super::world::FIXED_DT;
-        assert!((physics.accumulator - expected_acc).abs() < 1e-5,
-                "expected accumulator ~{}, got {}", expected_acc, physics.accumulator);
+        assert!(
+            (physics.accumulator - expected_acc).abs() < 1e-5,
+            "expected accumulator ~{}, got {}",
+            expected_acc,
+            physics.accumulator
+        );
     }
 }

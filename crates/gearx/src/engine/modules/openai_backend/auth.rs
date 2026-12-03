@@ -18,12 +18,16 @@ pub struct OpenAIAuth {
 }
 
 impl OpenAIAuth {
-    pub fn new(key: impl Into<String>) -> Self { Self { key: key.into() } }
+    pub fn new(key: impl Into<String>) -> Self {
+        Self { key: key.into() }
+    }
 
     /// Build auth from an explicit key, falling back to `OPENAI_API_KEY`.
     pub fn from_env_or(key: Option<String>) -> Result<Self, LlmError> {
         if let Some(k) = key {
-            if !k.is_empty() { return Ok(Self::new(k)); }
+            if !k.is_empty() {
+                return Ok(Self::new(k));
+            }
         }
         match env::var("OPENAI_API_KEY") {
             Ok(k) if !k.is_empty() => Ok(Self::new(k)),
@@ -33,7 +37,9 @@ impl OpenAIAuth {
         }
     }
 
-    pub fn header_value(&self) -> String { format!("Bearer {}", self.key) }
+    pub fn header_value(&self) -> String {
+        format!("Bearer {}", self.key)
+    }
 }
 
 #[cfg(test)]
@@ -49,15 +55,21 @@ mod tests {
     #[test]
     fn empty_explicit_falls_back_to_env() {
         // SAFETY: tests in this module run on a single test thread.
-        unsafe { env::set_var("OPENAI_API_KEY", "from-env"); }
+        unsafe {
+            env::set_var("OPENAI_API_KEY", "from-env");
+        }
         let a = OpenAIAuth::from_env_or(Some(String::new())).unwrap();
-        unsafe { env::remove_var("OPENAI_API_KEY"); }
+        unsafe {
+            env::remove_var("OPENAI_API_KEY");
+        }
         assert_eq!(a.key, "from-env");
     }
 
     #[test]
     fn missing_key_errors() {
-        unsafe { env::remove_var("OPENAI_API_KEY"); }
+        unsafe {
+            env::remove_var("OPENAI_API_KEY");
+        }
         let r = OpenAIAuth::from_env_or(None);
         assert!(matches!(r, Err(LlmError::Auth(_))));
     }

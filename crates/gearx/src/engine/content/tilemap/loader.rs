@@ -54,10 +54,9 @@ struct TmapLayer {
 
 /// Load a tilemap from a `.tmap` JSON file.
 pub fn load_tilemap(path: &Path) -> Result<Tilemap> {
-    let raw = std::fs::read_to_string(path)
-        .with_context(|| format!("read {}", path.display()))?;
-    let file: TmapFile =
-        serde_json::from_str(&raw).with_context(|| format!("parse {} as tmap JSON", path.display()))?;
+    let raw = std::fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
+    let file: TmapFile = serde_json::from_str(&raw)
+        .with_context(|| format!("parse {} as tmap JSON", path.display()))?;
     let mut tm = Tilemap::new(file.name, AtlasId(file.atlas), file.tile_size_world);
     for l in file.layers {
         let mut layer = TileLayer::new(l.width, l.height);

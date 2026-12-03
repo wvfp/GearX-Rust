@@ -28,7 +28,11 @@ pub struct WasmModuleLoader {
 
 impl WasmModuleLoader {
     pub fn new(modules_dir: PathBuf, registry: Arc<Mutex<ModuleRegistry>>, engine: Engine) -> Self {
-        Self { modules_dir, registry, engine }
+        Self {
+            modules_dir,
+            registry,
+            engine,
+        }
     }
 
     /// Scan the directory and install every `module.wasm` found. Idempotent:
@@ -42,13 +46,22 @@ impl WasmModuleLoader {
         let mut installed = 0;
         for entry in entries.flatten() {
             let path = entry.path();
-            if !path.is_dir() { continue; }
+            if !path.is_dir() {
+                continue;
+            }
             // path is `modules_dir/<id>`. Walk into each version subdir.
-            for v in std::fs::read_dir(&path).map_err(WasmLoadError::Io)?.flatten() {
+            for v in std::fs::read_dir(&path)
+                .map_err(WasmLoadError::Io)?
+                .flatten()
+            {
                 let vpath = v.path();
-                if !vpath.is_dir() { continue; }
+                if !vpath.is_dir() {
+                    continue;
+                }
                 let wasm = vpath.join("module.wasm");
-                if !wasm.exists() { continue; }
+                if !wasm.exists() {
+                    continue;
+                }
                 match self.install_one(&wasm, env).await {
                     Ok(()) => installed += 1,
                     Err(e) => tracing::warn!(
@@ -125,7 +138,9 @@ impl WasmModuleLoader {
             })
             .map_err(|e| WasmLoadError::Watch(e.to_string()))?;
 
-        Ok(WatchHandle { _watcher: Box::new(watcher) })
+        Ok(WatchHandle {
+            _watcher: Box::new(watcher),
+        })
     }
 }
 
@@ -213,11 +228,7 @@ mod tests {
             write_module(tmp.path(), &id, ver, &wasm);
         }
 
-        let mut loader = WasmModuleLoader::new(
-            tmp.path().to_path_buf(),
-            registry.clone(),
-            engine,
-        );
+        let mut loader = WasmModuleLoader::new(tmp.path().to_path_buf(), registry.clone(), engine);
         let mut tools = ToolRegistry::default();
         let mut backends = BackendRegistry::default();
         let memory = MemoryStore::default();

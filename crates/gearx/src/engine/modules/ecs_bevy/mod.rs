@@ -3,12 +3,10 @@
 //! future plans can replace bevy_ecs with another scheduler by swapping this
 //! module out.
 
-use std::sync::OnceLock;
 use smallvec::SmallVec;
+use std::sync::OnceLock;
 
-use crate::engine::kernel::module::{
-    HostEnv, Module, ModuleError, ModuleId_const, ModuleManifest,
-};
+use crate::engine::kernel::module::{HostEnv, Module, ModuleError, ModuleId_const, ModuleManifest};
 use semver::Version;
 
 /// Module id and version for the built-in ECS module.
@@ -39,5 +37,5 @@ impl Module for EcsBevyModule {
 
 // Re-export key bevy_ecs + engine::ecs types so consumers of the module
 // have a single, stable import path.
-pub use crate::engine::ecs as ecs;
+pub use crate::engine::ecs;
 pub use bevy_ecs::prelude::*;

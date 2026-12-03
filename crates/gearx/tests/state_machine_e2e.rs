@@ -27,7 +27,10 @@ fn state_machine_drives_through_full_lifecycle() {
         sm.tick(0.25);
         sm.set(PlayerState::Run);
     }
-    let sm = world.entity(hero).get::<StateMachine<PlayerState>>().unwrap();
+    let sm = world
+        .entity(hero)
+        .get::<StateMachine<PlayerState>>()
+        .unwrap();
     assert_eq!(sm.current, PlayerState::Run);
     assert_eq!(sm.previous, Some(PlayerState::Idle));
     assert_eq!(sm.elapsed, 0.0);
@@ -41,7 +44,10 @@ fn state_machine_drives_through_full_lifecycle() {
         assert!((sm.elapsed - 1.5).abs() < 1e-5);
         sm.set(PlayerState::Attack);
     }
-    let sm = world.entity(hero).get::<StateMachine<PlayerState>>().unwrap();
+    let sm = world
+        .entity(hero)
+        .get::<StateMachine<PlayerState>>()
+        .unwrap();
     assert_eq!(sm.current, PlayerState::Attack);
     assert_eq!(sm.previous, Some(PlayerState::Run));
     assert_eq!(sm.elapsed, 0.0);
@@ -58,7 +64,10 @@ fn transitioning_to_same_state_is_observable_noop() {
         sm.set(PlayerState::Idle);
     }
 
-    let sm = world.entity(hero).get::<StateMachine<PlayerState>>().unwrap();
+    let sm = world
+        .entity(hero)
+        .get::<StateMachine<PlayerState>>()
+        .unwrap();
     assert_eq!(sm.previous, None);
     assert_eq!(sm.elapsed, 0.0);
 }

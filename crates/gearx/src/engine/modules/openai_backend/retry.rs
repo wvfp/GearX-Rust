@@ -33,7 +33,10 @@ where
 }
 
 fn is_retryable(e: &LlmError) -> bool {
-    matches!(e, LlmError::RateLimited { .. } | LlmError::Server(_) | LlmError::Network(_))
+    matches!(
+        e,
+        LlmError::RateLimited { .. } | LlmError::Server(_) | LlmError::Network(_)
+    )
 }
 
 #[cfg(test)]
@@ -44,15 +47,18 @@ mod tests {
     #[tokio::test]
     async fn retries_on_rate_limited_then_succeeds() {
         let calls = AtomicU32::new(0);
-        let result: Result<&'static str, LlmError> = with_retry(3, Duration::from_millis(1), || async {
-            let n = calls.fetch_add(1, Ordering::SeqCst);
-            if n < 1 {
-                Err(LlmError::RateLimited { retry_after: Duration::from_millis(1) })
-            } else {
-                Ok("ok")
-            }
-        })
-        .await;
+        let result: Result<&'static str, LlmError> =
+            with_retry(3, Duration::from_millis(1), || async {
+                let n = calls.fetch_add(1, Ordering::SeqCst);
+                if n < 1 {
+                    Err(LlmError::RateLimited {
+                        retry_after: Duration::from_millis(1),
+                    })
+                } else {
+                    Ok("ok")
+                }
+            })
+            .await;
         assert_eq!(result.unwrap(), "ok");
         assert_eq!(calls.load(Ordering::SeqCst), 2);
     }
@@ -60,11 +66,12 @@ mod tests {
     #[tokio::test]
     async fn does_not_retry_on_auth() {
         let calls = AtomicU32::new(0);
-        let result: Result<&'static str, LlmError> = with_retry(3, Duration::from_millis(1), || async {
-            calls.fetch_add(1, Ordering::SeqCst);
-            Err(LlmError::Auth("nope".into()))
-        })
-        .await;
+        let result: Result<&'static str, LlmError> =
+            with_retry(3, Duration::from_millis(1), || async {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Err(LlmError::Auth("nope".into()))
+            })
+            .await;
         assert!(matches!(result, Err(LlmError::Auth(_))));
         assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
@@ -72,11 +79,12 @@ mod tests {
     #[tokio::test]
     async fn gives_up_after_max_attempts() {
         let calls = AtomicU32::new(0);
-        let result: Result<&'static str, LlmError> = with_retry(3, Duration::from_millis(1), || async {
-            calls.fetch_add(1, Ordering::SeqCst);
-            Err(LlmError::Server("boom".into()))
-        })
-        .await;
+        let result: Result<&'static str, LlmError> =
+            with_retry(3, Duration::from_millis(1), || async {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Err(LlmError::Server("boom".into()))
+            })
+            .await;
         assert!(matches!(result, Err(LlmError::Server(_))));
         assert_eq!(calls.load(Ordering::SeqCst), 3);
     }

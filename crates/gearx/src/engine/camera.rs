@@ -119,7 +119,14 @@ impl Camera for OrthographicCamera {
     }
 
     fn projection_matrix(&self) -> Mat4 {
-        math::orthographic(self.left, self.right, self.bottom, self.top, self.near, self.far)
+        math::orthographic(
+            self.left,
+            self.right,
+            self.bottom,
+            self.top,
+            self.near,
+            self.far,
+        )
     }
 
     fn position(&self) -> Vec3 {

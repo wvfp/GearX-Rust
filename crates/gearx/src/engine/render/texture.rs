@@ -67,15 +67,12 @@ fn create_texture_from_rgba(
 }
 
 impl Texture {
-    pub fn from_file(
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        path: &str,
-    ) -> Result<Self> {
+    pub fn from_file(device: &wgpu::Device, queue: &wgpu::Queue, path: &str) -> Result<Self> {
         let img = image::open(path)?;
         let rgba = img.to_rgba8();
         let dimensions = img.dimensions();
-        let (texture, view, sampler) = create_texture_from_rgba(device, queue, path, &rgba, dimensions.0, dimensions.1);
+        let (texture, view, sampler) =
+            create_texture_from_rgba(device, queue, path, &rgba, dimensions.0, dimensions.1);
 
         info!(
             target: "gearx::render",
@@ -102,7 +99,8 @@ impl Texture {
         let img = image::load_from_memory(bytes)?;
         let rgba = img.to_rgba8();
         let dimensions = img.dimensions();
-        let (texture, view, sampler) = create_texture_from_rgba(device, queue, label, &rgba, dimensions.0, dimensions.1);
+        let (texture, view, sampler) =
+            create_texture_from_rgba(device, queue, label, &rgba, dimensions.0, dimensions.1);
 
         Ok(Self {
             texture,
@@ -114,11 +112,11 @@ impl Texture {
 
     pub fn create_default(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
         let pixels: [u8; 16] = [
-            255, 255, 255, 255, 200, 200, 200, 255,
-            200, 200, 200, 255, 255, 255, 255, 255,
+            255, 255, 255, 255, 200, 200, 200, 255, 200, 200, 200, 255, 255, 255, 255, 255,
         ];
 
-        let (texture, view, sampler) = create_texture_from_rgba(device, queue, "default_texture", &pixels, 2, 2);
+        let (texture, view, sampler) =
+            create_texture_from_rgba(device, queue, "default_texture", &pixels, 2, 2);
 
         Self {
             texture,

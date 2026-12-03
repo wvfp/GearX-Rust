@@ -1,7 +1,7 @@
 //! Persona: identity + backstory for an Agent.
 
-use smallvec::SmallVec;
 use bevy_ecs::prelude::*;
+use smallvec::SmallVec;
 
 #[derive(Component, Debug, Clone)]
 pub struct Persona {

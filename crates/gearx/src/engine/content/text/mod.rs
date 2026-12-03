@@ -8,4 +8,4 @@ mod component;
 mod render;
 
 pub use component::{TextAlign, TextComponent};
-pub use render::text_measure_width;
+pub use render::{emit_text_instances, text_measure_width};

@@ -11,8 +11,8 @@ use bevy_ecs::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::engine::ecs::components::SpriteComponent;
-use crate::engine::render::atlas::AtlasRegistry;
 use crate::engine::ecs::FrameTime;
+use crate::engine::render::atlas::AtlasRegistry;
 
 /// How a clip behaves at the end of its frame list.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -122,9 +122,8 @@ impl AnimationPlayer {
                 }
             }
             LoopMode::Loop => {
-                self.current_frame = ((self.current_frame as i32 + steps)
-                    .rem_euclid(frame_count as i32))
-                    as usize;
+                self.current_frame =
+                    ((self.current_frame as i32 + steps).rem_euclid(frame_count as i32)) as usize;
             }
             LoopMode::PingPong => {
                 // Step one frame at a time so we can flip direction
@@ -187,11 +186,7 @@ mod tests {
     use super::*;
 
     fn clip(names: &[&str], fps: f32, mode: LoopMode) -> AnimationClip {
-        AnimationClip::new(
-            names.iter().map(|s| s.to_string()).collect(),
-            fps,
-            mode,
-        )
+        AnimationClip::new(names.iter().map(|s| s.to_string()).collect(), fps, mode)
     }
 
     #[test]

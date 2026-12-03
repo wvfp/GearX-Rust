@@ -10,10 +10,10 @@
 //!   - `auth`     — Bearer token
 //!   - `framing`  — SSE (provided by `kernel::agent_core::transport`)
 
-pub mod protocol;
-pub mod endpoint;
 pub mod auth;
 pub mod backend;
+pub mod endpoint;
+pub mod protocol;
 pub mod retry;
 pub mod transport;
 

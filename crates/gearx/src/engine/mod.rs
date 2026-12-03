@@ -1,19 +1,20 @@
 pub mod assets;
-pub mod core;
-pub mod input;
-pub mod window;
-pub mod math;
-pub mod ecs;
-pub mod scene;
-pub mod camera;
-pub mod resource;
-pub mod render;
-pub mod physics;
 pub mod audio;
-pub mod content;
-pub mod ui;
+pub mod camera;
 pub mod config;
+pub mod content;
+pub mod core;
+pub mod ecs;
 pub mod error;
+pub mod input;
+pub mod math;
+pub mod physics;
+pub mod render;
+pub mod resource;
+pub mod runtime;
+pub mod scene;
+pub mod ui;
+pub mod window;
 
 #[cfg(feature = "agent-module")]
 pub mod kernel;
@@ -26,9 +27,9 @@ pub mod agent;
 #[cfg(feature = "editor")]
 pub mod editor;
 
-pub use core::GearXEngine;
-pub use math::*;
-pub use ecs::*;
 pub use camera::*;
-pub use resource::ResourceManager;
+pub use core::GearXEngine;
+pub use ecs::*;
+pub use math::*;
 pub use render::*;
+pub use resource::ResourceManager;

@@ -19,8 +19,12 @@ pub fn run(args: CmdArgs) -> Result<(), CliError> {
     // 1. Run `cargo build --target wasm32-unknown-unknown` from the cwd.
     let profile = if args.release { "release" } else { "debug" };
     let mut cmd = Command::new("cargo");
-    cmd.arg("build").arg("--target").arg("wasm32-unknown-unknown");
-    if args.release { cmd.arg("--release"); }
+    cmd.arg("build")
+        .arg("--target")
+        .arg("wasm32-unknown-unknown");
+    if args.release {
+        cmd.arg("--release");
+    }
     let status = cmd.status().map_err(|e| CliError::Other(e.to_string()))?;
     if !status.success() {
         return Err(CliError::Other(format!("cargo build failed: {status}")));
@@ -50,13 +54,18 @@ pub fn run(args: CmdArgs) -> Result<(), CliError> {
         .filter_map(|e| e.ok())
         .map(|e| e.path())
         .find(|p| p.extension().map(|x| x == "wasm").unwrap_or(false))
-        .ok_or_else(|| CliError::Other(format!(
-            "no .wasm in {}. cdylib build may have failed silently.",
-            profile_dir.display()
-        )))?;
+        .ok_or_else(|| {
+            CliError::Other(format!(
+                "no .wasm in {}. cdylib build may have failed silently.",
+                profile_dir.display()
+            ))
+        })?;
 
     // 4. Inject the manifest and write alongside as `<name>.injected.wasm`.
-    let stem = wasm_in.file_stem().and_then(|s| s.to_str()).unwrap_or("module");
+    let stem = wasm_in
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("module");
     let wasm_out = wasm_in.with_file_name(format!("{stem}.injected.wasm"));
     gearx_sdk::builder::inject_manifest(&wasm_in, &wasm_out, &manifest)
         .map_err(|e| CliError::Other(format!("inject: {e}")))?;

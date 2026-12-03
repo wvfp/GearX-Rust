@@ -1,15 +1,26 @@
 //! AgentState: state machine with a Disabled soft state (spec §4.5).
 
-use std::time::Instant;
 use bevy_ecs::prelude::*;
+use std::time::Instant;
 
-#[derive(Component, Debug, Clone)]
+#[derive(Component, Debug, Clone, Default)]
 pub enum AgentState {
+    #[default]
     Idle,
-    Thinking { ticket_id: Option<uuid::Uuid> },
-    Acting { tool: String, started: Instant },
-    Cooldown { until: Instant },
-    Disabled { reason: DisableReason, recoverable: bool },
+    Thinking {
+        ticket_id: Option<uuid::Uuid>,
+    },
+    Acting {
+        tool: String,
+        started: Instant,
+    },
+    Cooldown {
+        until: Instant,
+    },
+    Disabled {
+        reason: DisableReason,
+        recoverable: bool,
+    },
 }
 
 #[derive(Component, Debug, Clone)]
@@ -20,31 +31,45 @@ pub enum DisableReason {
 }
 
 impl AgentState {
-    pub fn is_idle(&self) -> bool { matches!(self, AgentState::Idle) }
-    pub fn is_thinking(&self) -> bool { matches!(self, AgentState::Thinking { .. }) }
-    pub fn is_acting(&self) -> bool { matches!(self, AgentState::Acting { .. }) }
-    pub fn is_cooldown(&self) -> bool { matches!(self, AgentState::Cooldown { .. }) }
-    pub fn is_disabled(&self) -> bool { matches!(self, AgentState::Disabled { .. }) }
+    pub fn is_idle(&self) -> bool {
+        matches!(self, AgentState::Idle)
+    }
+    pub fn is_thinking(&self) -> bool {
+        matches!(self, AgentState::Thinking { .. })
+    }
+    pub fn is_acting(&self) -> bool {
+        matches!(self, AgentState::Acting { .. })
+    }
+    pub fn is_cooldown(&self) -> bool {
+        matches!(self, AgentState::Cooldown { .. })
+    }
+    pub fn is_disabled(&self) -> bool {
+        matches!(self, AgentState::Disabled { .. })
+    }
 
     /// If the Agent is in Cooldown and the deadline has passed, transition to Idle.
     pub fn tick_cooldown(self, now: Instant) -> Self {
         if let AgentState::Cooldown { until } = &self {
-            if now >= *until { return AgentState::Idle; }
+            if now >= *until {
+                return AgentState::Idle;
+            }
         }
         self
     }
 
     /// If the Agent is Disabled with a recoverable QuotaExceeded that has elapsed, recover.
     pub fn health_check(self, now: Instant) -> Self {
-        if let AgentState::Disabled { reason: DisableReason::QuotaExceeded { resets_at }, recoverable: true } = &self {
-            if now >= *resets_at { return AgentState::Idle; }
+        if let AgentState::Disabled {
+            reason: DisableReason::QuotaExceeded { resets_at },
+            recoverable: true,
+        } = &self
+        {
+            if now >= *resets_at {
+                return AgentState::Idle;
+            }
         }
         self
     }
-}
-
-impl Default for AgentState {
-    fn default() -> Self { AgentState::Idle }
 }
 
 #[cfg(test)]
@@ -67,7 +92,9 @@ mod tests {
     #[test]
     fn tick_cooldown_keeps_active_when_not_elapsed() {
         let now = Instant::now();
-        let s = AgentState::Cooldown { until: now + Duration::from_secs(5) };
+        let s = AgentState::Cooldown {
+            until: now + Duration::from_secs(5),
+        };
         assert!(s.tick_cooldown(now).is_cooldown());
     }
 

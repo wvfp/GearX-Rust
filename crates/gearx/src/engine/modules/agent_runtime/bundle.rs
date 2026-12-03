@@ -5,8 +5,8 @@
 
 use std::sync::Arc;
 
-use bevy_ecs::prelude::*;
 use crate::engine::kernel::agent_core::memory::MemoryStore;
+use bevy_ecs::prelude::*;
 
 use super::id::AgentId;
 use super::persona::Persona;
@@ -33,9 +33,7 @@ impl AgentBundle {
     /// Convert this bundle into a tuple of components suitable for
     /// `World::spawn(...)`. Needed because `#[derive(Bundle)]` was removed
     /// in bevy 0.16+ — tuples are the canonical bundle form now.
-    pub fn into_components(
-        self,
-    ) -> (AgentId, Persona, AgentState, DecisionTrigger, MemoryHandle) {
+    pub fn into_components(self) -> (AgentId, Persona, AgentState, DecisionTrigger, MemoryHandle) {
         (
             self.id,
             self.persona,
@@ -68,7 +66,10 @@ impl AgentBundle {
             memory_link: MemoryHandle::default(),
         }
     }
-    pub fn with_trigger(mut self, t: DecisionTrigger) -> Self { self.trigger = t; self }
+    pub fn with_trigger(mut self, t: DecisionTrigger) -> Self {
+        self.trigger = t;
+        self
+    }
     pub fn with_memory(mut self, m: Arc<MemoryStore>) -> Self {
         self.memory_link = MemoryHandle { store: Some(m) };
         self

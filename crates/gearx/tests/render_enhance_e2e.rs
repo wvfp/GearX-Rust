@@ -26,9 +26,18 @@ use gearx::engine::render::sprite_system::SpriteInstance;
 /// `regions`.
 fn registry_with_walk() -> AtlasRegistry {
     let mut regions = HashMap::new();
-    regions.insert("walk_0".to_string(), AtlasRegion::full(AtlasId(0), (32, 32)));
-    regions.insert("walk_1".to_string(), AtlasRegion::full(AtlasId(0), (32, 32)));
-    regions.insert("walk_2".to_string(), AtlasRegion::full(AtlasId(0), (32, 32)));
+    regions.insert(
+        "walk_0".to_string(),
+        AtlasRegion::full(AtlasId(0), (32, 32)),
+    );
+    regions.insert(
+        "walk_1".to_string(),
+        AtlasRegion::full(AtlasId(0), (32, 32)),
+    );
+    regions.insert(
+        "walk_2".to_string(),
+        AtlasRegion::full(AtlasId(0), (32, 32)),
+    );
     let mut r = AtlasRegistry::default();
     r.register(AtlasGpu {
         texture: None,
@@ -206,7 +215,10 @@ fn animation_system_writes_region_to_sprite() {
         panic!("expected Textured variant");
     }
     let player = world.get::<AnimationPlayer>(e).unwrap();
-    assert_eq!(player.current_frame, 1, "system should have advanced by 1 step");
+    assert_eq!(
+        player.current_frame, 1,
+        "system should have advanced by 1 step"
+    );
 
     // Second tick: wraps frame 1 → frame 0 ("walk_0")
     schedule.run(&mut world);

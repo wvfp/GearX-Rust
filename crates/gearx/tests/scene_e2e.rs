@@ -16,8 +16,7 @@ use gearx::engine::ecs::{
     MeshComponent, NameComponent, OrthographicParams, TransformComponent, VelocityComponent,
 };
 use gearx::engine::scene::{
-    apply_to_world, load, load_from_string, save, save_to_string, SceneError,
-    SCENE_FORMAT_VERSION,
+    apply_to_world, load, load_from_string, save, save_to_string, SceneError, SCENE_FORMAT_VERSION,
 };
 use glam::{Quat, Vec3};
 

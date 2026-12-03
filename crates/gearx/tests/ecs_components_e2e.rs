@@ -7,7 +7,7 @@
 
 use bevy_ecs::prelude::*;
 use gearx::engine::ecs::{
-    systems::{acceleration_system, aabb_update_system, lifetime_system, velocity_system},
+    systems::{aabb_update_system, acceleration_system, lifetime_system, velocity_system},
     AabbComponent, AccelerationComponent, FrameTime, LifetimeComponent, TransformComponent,
     VelocityComponent,
 };

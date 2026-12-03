@@ -24,7 +24,10 @@ fn anchor_center_places_at_screen_middle() {
 fn anchor_corners_lay_out_at_extremes() {
     // TopLeft: rect top-left is (0, 0), bottom-right is (size).
     let r = compute_anchored_rect(UiAnchor::TopLeft, Vec2::new(80.0, 40.0), (800.0, 600.0));
-    assert_eq!(r.x, -40.0, "TopLeft anchors the *center* of the rect at (0,0)");
+    assert_eq!(
+        r.x, -40.0,
+        "TopLeft anchors the *center* of the rect at (0,0)"
+    );
     assert_eq!(r.y, -20.0);
     // BottomRight: anchor at (sw, sh).
     let r = compute_anchored_rect(UiAnchor::BottomRight, Vec2::new(80.0, 40.0), (800.0, 600.0));

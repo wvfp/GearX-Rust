@@ -1,28 +1,26 @@
 //! AgentRuntimeModule: owns the bevy_ecs-dependent Agent types.
 
-use std::sync::OnceLock;
-use smallvec::SmallVec;
 use semver::Version;
+use smallvec::SmallVec;
+use std::sync::OnceLock;
 
-use crate::engine::kernel::module::{
-    HostEnv, Module, ModuleError, ModuleId_const, ModuleManifest,
-};
+use crate::engine::kernel::module::{HostEnv, Module, ModuleError, ModuleId_const, ModuleManifest};
 
+pub mod bundle;
 pub mod id;
+pub mod perception;
 pub mod persona;
 pub mod state;
-pub mod trigger;
 pub mod ticket;
-pub mod perception;
-pub mod bundle;
+pub mod trigger;
 
+pub use bundle::{AgentBundle, MemoryHandle};
 pub use id::AgentId;
+pub use perception::{EcsPerception, EntitySnapshot, EventRecord, Perception};
 pub use persona::Persona;
 pub use state::{AgentState, DisableReason};
-pub use trigger::{DecisionTrigger, EventKind, DEFAULT_INTERVAL, DEFAULT_EVENT_COOLDOWN};
 pub use ticket::{DecisionTicket, TicketId};
-pub use perception::{Perception, EntitySnapshot, EventRecord, EcsPerception};
-pub use bundle::{AgentBundle, MemoryHandle};
+pub use trigger::{DecisionTrigger, EventKind, DEFAULT_EVENT_COOLDOWN, DEFAULT_INTERVAL};
 
 pub const MODULE_ID: &str = "gearx/agent_runtime";
 

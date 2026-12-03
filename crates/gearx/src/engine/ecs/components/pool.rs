@@ -117,7 +117,7 @@ mod tests {
     fn apply_clamps_heal_to_max() {
         let mut p = Pool::new(100.0, 0.0);
         p.apply(-30.0); // current = 70
-        p.apply(50.0);  // would be 120, clamped
+        p.apply(50.0); // would be 120, clamped
         assert_eq!(p.current, 100.0);
     }
 
@@ -125,9 +125,9 @@ mod tests {
     fn tick_advances_regen_and_clamps() {
         let mut p = Pool::new(100.0, 10.0);
         p.apply(-50.0); // current = 50
-        p.tick(3.0);    // +30 -> 80
+        p.tick(3.0); // +30 -> 80
         assert!((p.current - 80.0).abs() < 1e-5);
-        p.tick(10.0);   // +100 -> 100 (clamp)
+        p.tick(10.0); // +100 -> 100 (clamp)
         assert_eq!(p.current, 100.0);
     }
 

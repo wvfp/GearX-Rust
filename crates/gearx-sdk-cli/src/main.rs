@@ -1,10 +1,10 @@
 //! gearx-sdk — tooling for authoring gearx WASM modules.
 
+mod build;
 mod error;
 mod init;
-mod build;
-mod validate;
 mod install;
+mod validate;
 
 use clap::{Parser, Subcommand};
 
@@ -31,5 +31,8 @@ fn main() {
         Command::Validate(a) => validate::run(a),
         Command::Install(a) => install::run(a),
     };
-    if let Err(e) = r { eprintln!("error: {e}"); std::process::exit(1); }
+    if let Err(e) = r {
+        eprintln!("error: {e}");
+        std::process::exit(1);
+    }
 }

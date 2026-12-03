@@ -17,9 +17,7 @@ fn main() {
         .disable_comments(["."])
         .bytes(".");
 
-    if let Err(e) = config
-        .compile_protos(&["proto/gearx-host.proto"], &["proto"])
-    {
+    if let Err(e) = config.compile_protos(&["proto/gearx-host.proto"], &["proto"]) {
         panic!("failed to compile gearx-host.proto: {e}");
     }
 }

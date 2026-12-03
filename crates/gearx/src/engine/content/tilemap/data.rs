@@ -21,7 +21,10 @@ pub struct Tile {
 impl Tile {
     /// Empty tile — no draw, no collision. Same as `Default::default()`.
     pub fn empty() -> Self {
-        Self { id: 0, solid: false }
+        Self {
+            id: 0,
+            solid: false,
+        }
     }
 
     /// Non-solid tile with the given id.

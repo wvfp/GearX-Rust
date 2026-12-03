@@ -35,9 +35,17 @@ pub enum HostEvent {
     /// Streamed text delta from the Agent's LLM.
     TextDelta { content: String },
     /// The LLM decided to call a tool.
-    ToolCall { id: String, name: String, args: serde_json::Value },
+    ToolCall {
+        id: String,
+        name: String,
+        args: serde_json::Value,
+    },
     /// The tool was invoked and produced a result.
-    ToolResult { id: String, name: String, content: String },
+    ToolResult {
+        id: String,
+        name: String,
+        content: String,
+    },
     /// The prompt finished; `reason` is e.g. `stop` or `tool_calls`.
     Done { reason: String },
     /// Error during prompt execution.
@@ -87,8 +95,8 @@ pub fn decode_frame(buf: &[u8]) -> Result<(serde_json::Value, usize), IpcError> 
     if buf.len() < 4 + len {
         return Err(IpcError::Closed);
     }
-    let v: serde_json::Value = serde_json::from_slice(&buf[4..4 + len])
-        .map_err(|_| IpcError::Closed)?;
+    let v: serde_json::Value =
+        serde_json::from_slice(&buf[4..4 + len]).map_err(|_| IpcError::Closed)?;
     Ok((v, 4 + len))
 }
 
@@ -116,7 +124,9 @@ mod tests {
 
     #[test]
     fn host_event_text_delta_round_trip() {
-        let e = HostEvent::TextDelta { content: "hi".into() };
+        let e = HostEvent::TextDelta {
+            content: "hi".into(),
+        };
         let v = serde_json::to_value(&e).unwrap();
         assert_eq!(v["type"], "text_delta");
         let back: HostEvent = serde_json::from_value(v).unwrap();

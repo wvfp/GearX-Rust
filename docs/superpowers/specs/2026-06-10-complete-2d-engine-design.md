@@ -4,6 +4,13 @@
 **Date:** 2026-06-10
 **Author:** Brainstorming session (user + assistant)
 
+> **实现审计（2026-12-03）：** M2 的数据层与 CPU 逻辑已交付，但以下验收项在代码中仍是 stub / 未上屏，需由 [ROADMAP R2](../../ROADMAP.md) 补齐：
+>
+> - 贴图精灵不绘制：`render/sprite_system.rs` 跳过 textured sprite，仅纯色精灵可见；
+> - 每个精灵一次 `write_buffer` + draw，批处理器只分桶不合并；
+> - UI 渲染器只计数；瓦片与文字未与精灵共用渲染管线；
+> - 场景序列化只覆盖 8 个组件，Sprite / Animation / StateMachine 不可序列化。
+
 ## 1. 背景与目标
 
 GearX 当前已交付 M1.1–M1.5（Input / glTF / Scene 序列化 / Asteroids demo / 通用 ECS 业务组件），能跑两个示例 demo（[asteroids](file:///g:/Code/Rust-GearX/examples/asteroids/) + [sprite-demo](file:///g:/Code/Rust-GearX/examples/sprite-demo/)）。但距离"开发者能拿它做中等规模 2D 游戏"还差一整层：

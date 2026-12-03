@@ -67,7 +67,10 @@ mod tests {
         }
 
         // Move the transform and re-run
-        world.get_mut::<TransformComponent>(entity).unwrap().translation = Vec3::new(10.0, 0.0, 0.0);
+        world
+            .get_mut::<TransformComponent>(entity)
+            .unwrap()
+            .translation = Vec3::new(10.0, 0.0, 0.0);
         schedule.run(&mut world);
         let aabb = world.get::<AabbComponent>(entity).unwrap();
         assert_eq!(aabb.min, Vec3::new(9.0, -1.0, -1.0));
