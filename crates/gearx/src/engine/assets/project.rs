@@ -126,9 +126,11 @@ mod tests {
     #[test]
     fn save_and_load_roundtrip() {
         let tmp = tempfile::tempdir().unwrap();
-        let mut config = ProjectConfig::default();
-        config.name = "demo".into();
-        config.start_scene = Some(PathBuf::from("main.ron"));
+        let config = ProjectConfig {
+            name: "demo".into(),
+            start_scene: Some(PathBuf::from("main.ron")),
+            ..ProjectConfig::default()
+        };
 
         config.save(tmp.path()).unwrap();
         assert!(tmp.path().join(ProjectConfig::FILE_NAME).is_file());
