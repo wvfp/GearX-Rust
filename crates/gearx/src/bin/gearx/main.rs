@@ -3,6 +3,8 @@
 // 默认进 editor 模式, --play <scene> 跳过 editor 直接进 play 模式。
 // E1.2: 真正的 winit + egui 循环 (替换 E1.1 stub)。
 
+use std::path::PathBuf;
+
 use gearx::engine::editor::{app::EditorApp, mode::EditorMode, run_editor};
 use gearx::engine::error::install_panic_hook;
 
@@ -24,6 +26,11 @@ fn main() -> anyhow::Result<()> {
         .iter()
         .position(|a| a == "--play")
         .and_then(|i| args.get(i + 1).cloned());
+    let project_root = args
+        .iter()
+        .position(|a| a == "--project")
+        .and_then(|i| args.get(i + 1))
+        .map(PathBuf::from);
 
     let mut app = EditorApp::new();
     if play_scene.is_some() {
@@ -34,6 +41,7 @@ fn main() -> anyhow::Result<()> {
         target: "gearx",
         mode = ?app.mode(),
         play_scene = ?play_scene,
+        project_root = ?project_root,
         "gearx editor binary booted"
     );
 
@@ -49,6 +57,6 @@ fn main() -> anyhow::Result<()> {
     }
 
     // E1.2: enter the actual winit + egui event loop.
-    run_editor(app, play_scene)?;
+    run_editor(app, play_scene, project_root)?;
     Ok(())
 }

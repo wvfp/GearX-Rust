@@ -15,7 +15,7 @@
 
 use anyhow::{Context, Result};
 use glam::Vec2;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 use tracing::{info, warn};
 
@@ -44,17 +44,23 @@ use super::play_world::PlayWorldManager;
 use super::selection::SelectionResource;
 use super::tools::{move_tool, select, ToolMode};
 
+use crate::engine::assets::{AssetEvent, AssetServer, ProjectConfig};
+use crate::engine::audio::AudioManager;
 use crate::engine::ecs::components::{NameComponent, SpriteComponent};
 use crate::engine::render::AtlasRegistry;
 use crate::engine::runtime::EngineRuntime;
 
 /// Top-level entry point. Builds an `EventLoop`, an `EditorApp`, and
 /// drives them through `ApplicationHandler`.
-pub fn run_editor(app: EditorApp, play_scene: Option<String>) -> Result<()> {
+pub fn run_editor(
+    app: EditorApp,
+    play_scene: Option<String>,
+    project_root: Option<PathBuf>,
+) -> Result<()> {
     info!(target: "gearx::editor", "booting editor runtime");
     let event_loop = EventLoop::new().context("create winit EventLoop")?;
 
-    let handler = EditorHandler::new(app, play_scene);
+    let handler = EditorHandler::new(app, play_scene, project_root);
     // winit 0.31 `run_app` takes the handler by value (not &mut). See:
     // C:\Users\35122\.cargo\registry\...winit-0.31.0-beta.2\src\event_loop.rs:217
     event_loop
@@ -65,16 +71,56 @@ pub fn run_editor(app: EditorApp, play_scene: Option<String>) -> Result<()> {
 
 /// Replace the placeholder authoring scene with the RON file at `path`.
 /// Returns `false` (keeping the placeholder) when the file cannot load.
-fn load_startup_scene(runtime: &mut EngineRuntime, path: &str) -> bool {
+fn load_startup_scene(runtime: &mut EngineRuntime, path: &Path) -> bool {
     match crate::engine::scene::load(path) {
         Ok(scene) => {
             let count = scene.entities.len();
             crate::engine::scene::apply_to_world(runtime.world_mut(), &scene);
-            info!(target: "gearx::editor", "loaded startup scene {path} ({count} entities)");
+            info!(target: "gearx::editor", "loaded startup scene {} ({count} entities)", path.display());
             true
         }
         Err(e) => {
-            warn!(target: "gearx::editor", "failed to load startup scene {path}: {e}");
+            warn!(target: "gearx::editor", "failed to load startup scene {}: {e}", path.display());
+            false
+        }
+    }
+}
+
+/// Asset root for the discovered project, or the legacy `<cwd>/assets`.
+fn project_asset_root(project: Option<&(PathBuf, ProjectConfig)>, cwd: &Path) -> PathBuf {
+    match project {
+        Some((root, config)) => config.asset_root(root),
+        None => cwd.join("assets"),
+    }
+}
+
+/// Resolve a `--play` argument against the project's scene directory.
+fn resolve_scene_arg(project: Option<&(PathBuf, ProjectConfig)>, scene: &str) -> PathBuf {
+    let path = Path::new(scene);
+    match project {
+        Some((root, config)) => config.resolve_scene(root, path),
+        None => path.to_path_buf(),
+    }
+}
+
+/// Replace the editor world with a freshly loaded scene. Clears the
+/// undo history and the current selection. Used by hot reload.
+fn reload_scene(
+    world: &mut bevy_ecs::prelude::World,
+    commands: &mut CommandStack,
+    selection: &mut SelectionResource,
+    path: &Path,
+) -> bool {
+    match crate::engine::scene::load(path) {
+        Ok(scene) => {
+            crate::engine::scene::apply_to_world(world, &scene);
+            commands.clear();
+            selection.select(None);
+            info!(target: "gearx::editor", "hot-reloaded scene {} ({} entities)", path.display(), scene.entities.len());
+            true
+        }
+        Err(e) => {
+            warn!(target: "gearx::editor", "hot-reload scene {} failed: {e}", path.display());
             false
         }
     }
@@ -148,14 +194,52 @@ struct EditorHandler {
     tool_mode: ToolMode,
     move_drag: Option<move_tool::MoveDrag>,
     asset_editors: AssetEditors,
+    /// Shared async loader + file watcher (R4).
+    assets: AssetServer,
+    /// Discovered project root and config, when a `project.gearx` exists.
+    project: Option<(PathBuf, ProjectConfig)>,
+    /// Scene path currently shown, used to match hot-reload events.
+    watched_scene: Option<PathBuf>,
 }
 
 impl EditorHandler {
-    fn new(app: EditorApp, play_scene: Option<String>) -> Self {
+    fn new(app: EditorApp, play_scene: Option<String>, project_root: Option<PathBuf>) -> Self {
+        let cwd = std::env::current_dir().unwrap_or_default();
+        let project = project_root
+            .as_deref()
+            .and_then(|root| {
+                ProjectConfig::load(root)
+                    .ok()
+                    .map(|config| (root.to_path_buf(), config))
+            })
+            .or_else(|| ProjectConfig::discover(&cwd));
+        let asset_root = project_asset_root(project.as_ref(), &cwd);
+        let scenes_root = project
+            .as_ref()
+            .map(|(root, config)| config.scene_dir(root))
+            .unwrap_or_else(|| cwd.join("scenes"));
+
+        let assets = AssetServer::new(2);
         let mut runtime = EngineRuntime::new();
         spawn_editor_scene(&mut runtime);
-        if let Some(scene_path) = play_scene.as_deref() {
-            load_startup_scene(&mut runtime, scene_path);
+        runtime.world_mut().insert_resource(assets.clone());
+
+        let resolved_scene = play_scene
+            .as_deref()
+            .map(|scene| resolve_scene_arg(project.as_ref(), scene));
+        if let Some(path) = resolved_scene.as_deref() {
+            load_startup_scene(&mut runtime, path);
+        }
+
+        if asset_root.is_dir() {
+            if let Err(e) = assets.watch(&asset_root) {
+                warn!(target: "gearx::editor", "asset watcher failed: {e}");
+            }
+        }
+        if scenes_root.is_dir() {
+            if let Err(e) = assets.watch(&scenes_root) {
+                warn!(target: "gearx::editor", "scene watcher failed: {e}");
+            }
         }
 
         let tab_path = TabState::default_path();
@@ -163,7 +247,9 @@ impl EditorHandler {
 
         let mut handler = Self {
             app,
-            play_scene,
+            play_scene: resolved_scene
+                .as_ref()
+                .map(|path| path.display().to_string()),
             window: None,
             surface: None,
             device: None,
@@ -184,13 +270,16 @@ impl EditorHandler {
             viewport_state: ViewportState::new(),
             viewport: None,
             selection: SelectionResource::new(),
-            asset_panel: AssetPanelState::new(AssetPanelState::default_root()),
+            asset_panel: AssetPanelState::new(asset_root),
             play: None,
             commands: CommandStack::new(),
             agent: AgentPanel::new(),
             tool_mode: ToolMode::Select,
             move_drag: None,
             asset_editors: AssetEditors::default(),
+            assets,
+            project,
+            watched_scene: resolved_scene,
         };
         // `--play <scene>` boots straight into a running play world.
         if handler.app.mode().is_active() {
@@ -240,6 +329,11 @@ impl EditorHandler {
                 runtime.world_mut().insert_resource(atlas);
             }
         }
+        // The asset server is a shared, cloneable handle; the play world
+        // keeps its own resource entry referencing the same caches.
+        if let Some(runtime) = manager.runtime_mut() {
+            runtime.world_mut().insert_resource(self.assets.clone());
+        }
         self.play = Some(manager);
     }
 
@@ -254,6 +348,46 @@ impl EditorHandler {
             .and_then(|runtime| runtime.world_mut().remove_resource::<AtlasRegistry>())
         {
             self.runtime.world_mut().insert_resource(atlas);
+        }
+    }
+
+    /// Drain [`AssetServer`] events: log loads/failures, hot-reload the
+    /// current scene, and refresh loaded sounds.
+    fn poll_asset_events(&mut self, mode: EditorMode) {
+        for event in self.assets.poll() {
+            match event {
+                AssetEvent::Loaded { path, .. } => {
+                    info!(target: "gearx::editor", "asset loaded: {}", path.display());
+                }
+                AssetEvent::Failed { path, message, .. } => {
+                    warn!(target: "gearx::editor", "asset {} failed: {message}", path.display());
+                }
+                AssetEvent::Changed { path, .. } => self.handle_changed_asset(&path, mode),
+            }
+        }
+    }
+
+    fn handle_changed_asset(&mut self, path: &Path, mode: EditorMode) {
+        let extension = path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or_default();
+        if extension.eq_ignore_ascii_case("ron") {
+            if self.watched_scene.as_deref() != Some(path) {
+                return;
+            }
+            if !mode.is_editor() {
+                info!(target: "gearx::editor", "scene changed during play; stop (F5) to reload");
+                return;
+            }
+            let (commands, selection) = (&mut self.commands, &mut self.selection);
+            reload_scene(self.runtime.world_mut(), commands, selection, path);
+        } else if extension.eq_ignore_ascii_case("ogg") || extension.eq_ignore_ascii_case("wav") {
+            if let Some(mut manager) = self.runtime.world_mut().get_resource_mut::<AudioManager>() {
+                if manager.reload_sound(path).is_some() {
+                    info!(target: "gearx::editor", "hot-reloaded sound {}", path.display());
+                }
+            }
         }
     }
 
@@ -367,6 +501,9 @@ impl EditorHandler {
         dt: f32,
         size: (u32, u32),
     ) {
+        // R4: drive async loads / hot reload before drawing the UI.
+        self.poll_asset_events(mode);
+
         // Play mode hides the editor chrome: only the game viewport remains.
         if mode.is_active() {
             egui::CentralPanel::default().show_inside(ui, |ui| {
@@ -411,6 +548,10 @@ impl EditorHandler {
                 ui.selectable_value(&mut self.tool_mode, ToolMode::Select, "Select");
                 ui.selectable_value(&mut self.tool_mode, ToolMode::Move, "Move");
                 ui.separator();
+                if let Some((_, config)) = &self.project {
+                    ui.label(format!("Project: {}", config.name));
+                    ui.separator();
+                }
                 if let Some(scene) = self.play_scene.as_deref() {
                     ui.label(format!("Scene: {scene}"));
                 } else {
@@ -1093,7 +1234,7 @@ mod tests {
 
         let mut runtime = EngineRuntime::new();
         spawn_editor_scene(&mut runtime);
-        assert!(load_startup_scene(&mut runtime, path.to_str().unwrap()));
+        assert!(load_startup_scene(&mut runtime, &path));
         assert_eq!(
             crate::engine::scene::count_user_entities(runtime.world()),
             1
@@ -1106,10 +1247,73 @@ mod tests {
         let mut runtime = EngineRuntime::new();
         spawn_editor_scene(&mut runtime);
         let before = crate::engine::scene::count_user_entities(runtime.world());
-        assert!(!load_startup_scene(&mut runtime, "does/not/exist.ron"));
+        assert!(!load_startup_scene(
+            &mut runtime,
+            Path::new("does/not/exist.ron")
+        ));
         assert_eq!(
             crate::engine::scene::count_user_entities(runtime.world()),
             before
         );
+    }
+
+    #[test]
+    fn project_asset_root_prefers_configured_dir() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = Some((tmp.path().to_path_buf(), ProjectConfig::default()));
+
+        assert_eq!(
+            project_asset_root(project.as_ref(), Path::new("cwd")),
+            tmp.path().join("assets")
+        );
+        assert_eq!(
+            project_asset_root(None, Path::new("cwd")),
+            Path::new("cwd").join("assets")
+        );
+    }
+
+    #[test]
+    fn resolve_scene_arg_uses_project_scenes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = Some((tmp.path().to_path_buf(), ProjectConfig::default()));
+
+        assert_eq!(
+            resolve_scene_arg(project.as_ref(), "main.ron"),
+            tmp.path().join("scenes").join("main.ron")
+        );
+        assert_eq!(resolve_scene_arg(None, "foo.ron"), PathBuf::from("foo.ron"));
+    }
+
+    #[test]
+    fn reload_scene_replaces_world_and_clears_history() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("main.ron");
+        let mut source = EngineRuntime::new();
+        source.world_mut().spawn(NameComponent("hero".into()));
+        source.world_mut().spawn(NameComponent("enemy".into()));
+        crate::engine::scene::save(source.world(), "main", &path).unwrap();
+
+        let mut runtime = EngineRuntime::new();
+        spawn_editor_scene(&mut runtime);
+        let mut commands = CommandStack::new();
+        let mut selection = SelectionResource::new();
+        commands.push(
+            Box::new(SpawnEntityCommand::new("temp", Vec2::ZERO, [1.0, 1.0, 1.0])),
+            runtime.world_mut(),
+        );
+        assert!(commands.can_undo());
+
+        assert!(reload_scene(
+            runtime.world_mut(),
+            &mut commands,
+            &mut selection,
+            &path
+        ));
+        assert_eq!(
+            crate::engine::scene::count_user_entities(runtime.world()),
+            2
+        );
+        assert!(!commands.can_undo());
+        assert!(selection.selected().is_none());
     }
 }
