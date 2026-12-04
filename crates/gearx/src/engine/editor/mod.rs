@@ -12,5 +12,6 @@ pub mod mode;
 pub mod play_world;
 pub mod runtime;
 pub mod selection;
+pub mod tools;
 
 pub use runtime::run_editor;

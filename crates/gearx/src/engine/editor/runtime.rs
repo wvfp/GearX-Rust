@@ -41,6 +41,7 @@ use super::docking::{BottomTabViewer, Docking, RightTabViewer, TabState};
 use super::mode::EditorMode;
 use super::play_world::PlayWorldManager;
 use super::selection::SelectionResource;
+use super::tools::{move_tool, select, ToolMode};
 
 use crate::engine::ecs::components::{NameComponent, SpriteComponent};
 use crate::engine::render::AtlasRegistry;
@@ -126,6 +127,8 @@ struct EditorHandler {
     play: Option<PlayWorldManager>,
     commands: CommandStack,
     agent: AgentPanel,
+    tool_mode: ToolMode,
+    move_drag: Option<move_tool::MoveDrag>,
 }
 
 impl EditorHandler {
@@ -163,6 +166,8 @@ impl EditorHandler {
             play: None,
             commands: CommandStack::new(),
             agent: AgentPanel::new(),
+            tool_mode: ToolMode::Select,
+            move_drag: None,
         }
     }
 
@@ -366,6 +371,10 @@ impl EditorHandler {
                 };
                 ui.colored_label(Color32::LIGHT_BLUE, mode_label);
                 ui.separator();
+                ui.label("Tool:");
+                ui.selectable_value(&mut self.tool_mode, ToolMode::Select, "Select");
+                ui.selectable_value(&mut self.tool_mode, ToolMode::Move, "Move");
+                ui.separator();
                 if let Some(scene) = self.play_scene.as_deref() {
                     ui.label(format!("Scene: {scene}"));
                 } else {
@@ -396,6 +405,8 @@ impl EditorHandler {
                 ui.label("Del: delete selected");
                 ui.separator();
                 ui.label("Ctrl+Z/Y: undo/redo");
+                ui.separator();
+                ui.label("MMB: pan | Wheel: zoom");
                 ui.separator();
                 ui.label("Esc: quit");
             });
@@ -455,9 +466,9 @@ impl EditorHandler {
         let (rect, response) =
             ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
 
-        // Pan with primary / middle drag, zoom with the wheel.
-        if response.dragged_by(PointerButton::Primary) || response.dragged_by(PointerButton::Middle)
-        {
+        // Pan with middle drag (primary is reserved for tools), zoom
+        // with the wheel.
+        if response.dragged_by(PointerButton::Middle) {
             let delta = ui.input(|i| i.pointer.delta());
             let world_per_px =
                 (BASE_VIEW_HEIGHT / self.viewport_state.zoom_level) / rect.height().max(1.0);
@@ -469,6 +480,43 @@ impl EditorHandler {
             if scroll.abs() > 0.0 {
                 let factor = (1.0 + scroll * 0.0015).clamp(0.5, 2.0);
                 self.viewport_state.handle_scroll(factor);
+            }
+        }
+
+        // E1.11: primary click selects, primary drag moves the selection.
+        if let Some(pos) = response.hover_pos() {
+            let (wx, wy) = self.viewport_state.screen_to_world(pos, rect);
+            let world_pos = Vec2::new(wx, wy);
+            let primary_pressed = ui.input(|i| i.pointer.button_pressed(PointerButton::Primary));
+            let primary_down = ui.input(|i| i.pointer.button_down(PointerButton::Primary));
+
+            if primary_pressed {
+                match self.tool_mode {
+                    ToolMode::Select => {
+                        let picked = select::pick_entity(self.runtime.world(), world_pos);
+                        self.selection.select(picked);
+                    }
+                    ToolMode::Move => {
+                        if let Some(entity) = self.selection.selected() {
+                            self.move_drag =
+                                move_tool::begin(self.runtime.world(), entity, world_pos);
+                        }
+                    }
+                }
+            }
+            if primary_down {
+                if let Some(drag) = self.move_drag {
+                    move_tool::apply(self.runtime.world_mut(), &drag, world_pos);
+                }
+            }
+        }
+
+        if ui.input(|i| i.pointer.any_released()) {
+            if let Some(drag) = self.move_drag.take() {
+                if let Some(command) = move_tool::finish(self.runtime.world(), &drag) {
+                    let (commands, runtime) = (&mut self.commands, self.runtime.world_mut());
+                    commands.push(command, runtime);
+                }
             }
         }
 

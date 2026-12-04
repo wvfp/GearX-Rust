@@ -183,13 +183,25 @@ impl SetFieldCommand {
         after: Value,
     ) -> Result<Self, String> {
         let before = InspectorState::get_field(world, entity, type_name, field)?;
-        Ok(Self {
+        Ok(Self::with_before(entity, type_name, field, before, after))
+    }
+
+    /// Build from explicit values (used by live drag tools that already
+    /// applied the new value while dragging).
+    pub fn with_before(
+        entity: Entity,
+        type_name: &str,
+        field: &str,
+        before: Value,
+        after: Value,
+    ) -> Self {
+        Self {
             entity,
             type_name: type_name.to_owned(),
             field: field.to_owned(),
             before,
             after,
-        })
+        }
     }
 }
 
