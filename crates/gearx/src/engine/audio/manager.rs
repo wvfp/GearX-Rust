@@ -1,6 +1,7 @@
 //! `AudioManager` resource — kira wrapper with id allocation + cache.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bevy_ecs::prelude::*;
@@ -32,6 +33,8 @@ pub struct SoundData {
 pub struct AudioManager {
     /// Loaded sounds, keyed by `SoundId`.
     pub sounds: HashMap<SoundId, SoundData>,
+    /// Reverse index used by hot reload: path → allocated id.
+    pub paths: HashMap<PathBuf, SoundId>,
     /// 0 → kira internal sound id 0, etc. Populated lazily.
     pub next_sound_id: u32,
     /// 0 → kira internal play id 0, etc. Populated lazily.
@@ -55,6 +58,7 @@ impl AudioManager {
     pub fn new() -> Self {
         Self {
             sounds: HashMap::new(),
+            paths: HashMap::new(),
             next_sound_id: 0,
             // 0 is the "dummy / muted" handle value, so start the real
             // counter at 1 — see `play_internal`.
@@ -142,10 +146,56 @@ impl AudioManager {
     pub fn set_muted(&mut self, m: bool) {
         self.muted = m;
     }
+
+    /// Re-decode the sound previously loaded from `path`, keeping its
+    /// `SoundId`. Returns `None` when the path was never loaded or the
+    /// file cannot be decoded again.
+    pub fn reload_sound(&mut self, path: &Path) -> Option<SoundId> {
+        let id = *self.paths.get(path)?;
+        #[cfg(feature = "audio")]
+        {
+            let data = kira::sound::static_sound::StaticSoundData::from_file(path).ok()?;
+            let sound = self.sounds.get_mut(&id)?;
+            sound.name = path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            sound.data = Arc::new(data);
+        }
+        Some(id)
+    }
 }
 
 impl Default for AudioManager {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(not(feature = "audio"))]
+    #[test]
+    fn reload_sound_keeps_id_for_loaded_stub() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("beep.ogg");
+        std::fs::write(&path, b"not real audio").unwrap();
+
+        let mut manager = AudioManager::new();
+        let id = crate::engine::audio::load_sound(&path, &mut manager).unwrap();
+        assert_eq!(manager.reload_sound(&path), Some(id));
+        assert_eq!(manager.paths.get(&path), Some(&id));
+        assert!(manager.sounds.contains_key(&id));
+    }
+
+    #[test]
+    fn reload_unknown_path_is_none() {
+        let mut manager = AudioManager::new();
+        assert!(manager
+            .reload_sound(Path::new("never-loaded.ogg"))
+            .is_none());
     }
 }

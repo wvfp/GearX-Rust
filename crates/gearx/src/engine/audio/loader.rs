@@ -21,6 +21,7 @@ pub fn load_sound(path: &std::path::Path, manager: &mut AudioManager) -> Result<
     );
     let id = SoundId(manager.next_sound_id);
     manager.next_sound_id += 1;
+    manager.paths.insert(path.to_path_buf(), id);
     manager.sounds.insert(
         id,
         SoundData {
@@ -41,6 +42,7 @@ pub fn load_sound(path: &std::path::Path, manager: &mut AudioManager) -> Result<
 pub fn load_sound(path: &std::path::Path, manager: &mut AudioManager) -> Result<SoundId> {
     let id = SoundId(manager.next_sound_id);
     manager.next_sound_id += 1;
+    manager.paths.insert(path.to_path_buf(), id);
     manager.sounds.insert(
         id,
         SoundData {
