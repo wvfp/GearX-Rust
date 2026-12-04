@@ -4,6 +4,8 @@
 //! floating editor window. Data models live in the engine content /
 //! render modules; these types only hold per-window editing state.
 
+pub mod animation;
+pub mod font_atlas;
 pub mod sprite;
 pub mod tilemap;
 
@@ -45,8 +47,10 @@ impl AssetEditorKind {
 /// Per-window editor state.
 pub enum AssetEditor {
     Sprite(sprite::SpriteEditor),
+    Animation(animation::AnimationEditor),
     Tilemap(tilemap::TilemapEditor),
-    /// Placeholder until Task 11.4 lands the animation / font editors.
+    Font(font_atlas::FontEditor),
+    /// Fallback when a supported file fails to load.
     Pending {
         kind: AssetEditorKind,
         message: String,
@@ -57,7 +61,9 @@ impl AssetEditor {
     pub fn kind(&self) -> AssetEditorKind {
         match self {
             Self::Sprite(_) => AssetEditorKind::Sprite,
+            Self::Animation(_) => AssetEditorKind::Animation,
             Self::Tilemap(_) => AssetEditorKind::Tilemap,
+            Self::Font(_) => AssetEditorKind::Font,
             Self::Pending { kind, .. } => *kind,
         }
     }
@@ -65,7 +71,9 @@ impl AssetEditor {
     pub fn render(&mut self, ui: &mut Ui) {
         match self {
             Self::Sprite(editor) => editor.render(ui),
+            Self::Animation(editor) => editor.render(ui),
             Self::Tilemap(editor) => editor.render(ui),
+            Self::Font(editor) => editor.render(ui),
             Self::Pending { message, .. } => {
                 ui.label(message.as_str());
             }
@@ -104,16 +112,17 @@ impl AssetEditors {
                 Ok(editor) => AssetEditor::Sprite(editor),
                 Err(message) => AssetEditor::Pending { kind, message },
             },
+            AssetEditorKind::Animation => match animation::AnimationEditor::load(path) {
+                Ok(editor) => AssetEditor::Animation(editor),
+                Err(message) => AssetEditor::Pending { kind, message },
+            },
             AssetEditorKind::Tilemap => match tilemap::TilemapEditor::load(path) {
                 Ok(editor) => AssetEditor::Tilemap(editor),
                 Err(message) => AssetEditor::Pending { kind, message },
             },
-            other => AssetEditor::Pending {
-                kind: other,
-                message: format!(
-                    "{} is not implemented yet (lands in Task 11.4).",
-                    other.label()
-                ),
+            AssetEditorKind::Font => match font_atlas::FontEditor::load(path) {
+                Ok(editor) => AssetEditor::Font(editor),
+                Err(message) => AssetEditor::Pending { kind, message },
             },
         };
         self.open.push(OpenAssetEditor {
@@ -189,11 +198,15 @@ mod tests {
     }
 
     #[test]
-    fn pending_editor_opens_for_future_kinds() {
+    fn missing_file_falls_back_to_pending() {
         let mut editors = AssetEditors::default();
         editors.open_path(Path::new("assets/hero.png"));
         assert_eq!(editors.open().len(), 1);
         assert_eq!(editors.open()[0].editor.kind(), AssetEditorKind::Sprite);
+        assert!(matches!(
+            editors.open()[0].editor,
+            AssetEditor::Pending { .. }
+        ));
     }
 
     #[test]
@@ -210,5 +223,43 @@ mod tests {
         assert_eq!(editors.open().len(), 1);
         assert_eq!(editors.open()[0].editor.kind(), AssetEditorKind::Sprite);
         assert!(matches!(editors.open()[0].editor, AssetEditor::Sprite(_)));
+    }
+
+    #[test]
+    fn opens_real_anim_in_animation_editor() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("idle.anim");
+        let clip = crate::engine::render::animation::AnimationClip::new(
+            vec!["idle_0".into()],
+            8.0,
+            crate::engine::render::animation::LoopMode::Loop,
+        );
+        std::fs::write(&path, serde_json::to_string(&clip).unwrap()).unwrap();
+
+        let mut editors = AssetEditors::default();
+        editors.open_path(&path);
+
+        assert_eq!(editors.open().len(), 1);
+        assert_eq!(editors.open()[0].editor.kind(), AssetEditorKind::Animation);
+        assert!(matches!(
+            editors.open()[0].editor,
+            AssetEditor::Animation(_)
+        ));
+    }
+
+    #[test]
+    fn opens_fixture_ttf_in_font_editor() {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests")
+            .join("fixtures")
+            .join("fonts")
+            .join("DejaVuSans.ttf");
+
+        let mut editors = AssetEditors::default();
+        editors.open_path(&path);
+
+        assert_eq!(editors.open().len(), 1);
+        assert_eq!(editors.open()[0].editor.kind(), AssetEditorKind::Font);
+        assert!(matches!(editors.open()[0].editor, AssetEditor::Font(_)));
     }
 }
