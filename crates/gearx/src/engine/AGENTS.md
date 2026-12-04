@@ -6,8 +6,9 @@
 ```
 engine/
 ├── render/       # wgpu backend, pipeline builder, buffers, textures
-├── core.rs       # GearXEngine: init, event loop, resize, frame callback
-├── ecs.rs        # Bevy ECS components (Transform, Camera, Mesh) + rotation_system
+├── platform/     # R7: platform detection, desktop (winit), android stub
+├── core.rs       # GearXEngine: init, event loop, resize, frame callback (desktop only)
+├── ecs.rs        # Bevy ECS components (Transform, Camera) + rotation_system
 ├── camera.rs     # Camera trait, PerspectiveCamera, OrthographicCamera
 ├── math.rs       # glam re-exports: Vec2-4, Mat4, Quat + helper fns
 ├── resource.rs   # ResourceManager: caching, hot-reload via notify
@@ -22,7 +23,8 @@ engine/
 | Add GPU resource type | `render/buffer.rs` or `render/texture.rs` |
 | Add hot-reload callback | `resource.rs` — `register_reload_callback()` |
 | Change frame timing | `core.rs` — `target_frame_dt` field |
-| Modify window creation | `window.rs` — `create_window()` |
+| Modify window creation | `platform/desktop.rs` — `window_attributes()` |
+| Add platform-specific code | `platform/` — keep `cfg(target_os)` here |
 | Add math helper | `math.rs` — wrap `glam` functions |
 
 ## CONVENTIONS

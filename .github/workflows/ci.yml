@@ -61,3 +61,29 @@ jobs:
       - name: Test (gearx, runtime + subsystem modules)
         if: runner.os == 'Linux'
         run: cargo test -p gearx --features agent-module,physics,audio
+
+  cross-check:
+    name: cross-check (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [wasm32-unknown-unknown, aarch64-linux-android]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.96.0
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      # The pure-data crate must build on every supported target. The
+      # engine crate still links winit/wgpu and is desktop-only for now.
+      - name: Check gearx-kernel-types
+        run: cargo check -p gearx-kernel-types --target ${{ matrix.target }}

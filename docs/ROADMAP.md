@@ -44,7 +44,7 @@
 | R3 | 五区布局、Hierarchy / Inspector / 资源浏览器、Play / Stop 还原 | 编辑器 E1.3–E1.11 交付 |
 | R4 | 资源异步加载、热重载、瓦片 / 精灵子编辑器 | 资源管线与内容工具 |
 | R5 | Agent 面板改场景、ECS Agent 在 Play 中行动 | 工具即命令，撤销覆盖 Agent 操作 |
-| R7 | Android 真机运行、桌面安装包 | 交叉编译进 CI |
+| R7 | 进行中：`platform` 模块已落地，Android / 安装包待做 | `platform::desktop` 已收敛 winit 入口；交叉编译 CI 已起步 |
 | R8+ | 多人、性能、文档生态 | 沿用原路线 M5–M8 |
 
 ---
@@ -321,7 +321,13 @@ R0 ─► R1 ─► R2 ─► R3 ─► R4 ─► R7
 
 ### R7 跨平台与打包
 
-`platform::android`（android-activity、Vulkan、触摸）、APK 构建、Windows / Linux 打包脚本、wasm32 与 Android 的 `cargo check` 进 CI。
+- [x] `platform` 模块：平台检测 + `platform::desktop`（winit 入口收敛）+ `platform::android` 占位
+- [x] 编辑器仅在桌面 target 编译
+- [x] 纯数据 crate（`gearx-kernel-types`）的 wasm32 / Android `cargo check` 进 CI
+- [ ] `platform::android` 真实后端（android-activity、Vulkan、触摸）
+- [ ] APK 构建
+- [ ] Windows / Linux 打包脚本
+- [ ] `AssetServer` 的 `FileSystem` trait（桌面目录 / APK）
 
 ### R8+
 

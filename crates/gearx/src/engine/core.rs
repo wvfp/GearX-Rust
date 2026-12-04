@@ -5,7 +5,7 @@ use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, EventLoop};
-use winit::window::{Window, WindowAttributes, WindowId};
+use winit::window::{Window, WindowId};
 
 use crate::engine::render::RenderBackend;
 use crate::engine::resource::ResourceManager;
@@ -79,7 +79,7 @@ impl GearXEngine {
 
         info!(target: "gearx::engine", "Initializing GearX-Pro Engine...");
 
-        self.event_loop = Some(crate::engine::window::create_event_loop()?);
+        self.event_loop = Some(crate::engine::platform::desktop::create_event_loop()?);
 
         info!(target: "gearx::engine", "Engine initialized successfully");
         Ok(())
@@ -282,9 +282,11 @@ impl<F: FnMut(&mut GearXEngine, f32)> ApplicationHandler for DesktopApp<F> {
     fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
         info!(target: "gearx::engine", "can_create_surfaces — creating window & GPU backend");
 
-        let window_attrs = WindowAttributes::default()
-            .with_title(&self.engine.title)
-            .with_surface_size(PhysicalSize::new(self.engine.width, self.engine.height));
+        let window_attrs = crate::engine::platform::desktop::window_attributes(
+            &self.engine.title,
+            self.engine.width,
+            self.engine.height,
+        );
         let window = event_loop
             .create_window(window_attrs)
             .expect("Failed to create window");

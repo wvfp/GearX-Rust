@@ -1,11 +1,12 @@
+//! Backwards-compatible desktop event-loop helper.
+//!
+//! New code should call [`crate::engine::platform::desktop`] directly;
+//! this wrapper stays for existing examples and the legacy engine.
+
 use anyhow::Result;
-use tracing::info;
 use winit::event_loop::EventLoop;
 
-/// Creates an EventLoop. Window creation is deferred to the
-/// `ApplicationHandler::resumed()` callback (see `core.rs`).
+/// Creates a desktop event loop via [`crate::engine::platform::desktop`].
 pub fn create_event_loop() -> Result<EventLoop> {
-    let event_loop = EventLoop::new()?;
-    info!(target: "gearx::window", "Event loop created");
-    Ok(event_loop)
+    crate::engine::platform::desktop::create_event_loop()
 }
