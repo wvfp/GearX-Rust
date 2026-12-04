@@ -607,4 +607,93 @@ mod tests {
         );
         assert_eq!(server.get_animation(anim_id).unwrap().frame_names.len(), 1);
     }
+
+    #[test]
+    fn modify_reloads_and_emits_changed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("level.tmap");
+        write_tilemap(&path, 1);
+
+        let server = AssetServer::new(1);
+        let id = server.request(&path);
+        wait_events(
+            &server,
+            |event| matches!(event, AssetEvent::Loaded { id: event_id, .. } if *event_id == id),
+        );
+
+        write_tilemap(&path, 9);
+        server.handle_modify(&path);
+        let events = wait_events(
+            &server,
+            |event| matches!(event, AssetEvent::Changed { id: event_id, .. } if *event_id == id),
+        );
+        assert!(events
+            .iter()
+            .any(|event| matches!(event, AssetEvent::Changed { .. })));
+        assert_eq!(
+            server.get_tilemap(id).unwrap().layers[0]
+                .get(1, 0)
+                .unwrap()
+                .id,
+            9
+        );
+    }
+
+    #[test]
+    fn rapid_modify_events_coalesce_before_poll() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("level.tmap");
+        write_tilemap(&path, 1);
+
+        let server = AssetServer::new(1);
+        let id = server.request(&path);
+        wait_events(
+            &server,
+            |event| matches!(event, AssetEvent::Loaded { id: event_id, .. } if *event_id == id),
+        );
+
+        write_tilemap(&path, 2);
+        server.handle_modify(&path);
+        server.handle_modify(&path);
+
+        let events = wait_events(
+            &server,
+            |event| matches!(event, AssetEvent::Changed { id: event_id, .. } if *event_id == id),
+        );
+        let changed = events
+            .iter()
+            .filter(|event| matches!(event, AssetEvent::Changed { .. }))
+            .count();
+        assert_eq!(changed, 1, "duplicate modify events must coalesce");
+    }
+
+    #[test]
+    #[ignore = "filesystem watcher timing is platform dependent"]
+    fn watcher_emits_changed_on_write() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("level.tmap");
+        write_tilemap(&path, 1);
+
+        let server = AssetServer::new(1);
+        let id = server.request(&path);
+        wait_events(
+            &server,
+            |event| matches!(event, AssetEvent::Loaded { id: event_id, .. } if *event_id == id),
+        );
+
+        server.watch(tmp.path()).unwrap();
+        write_tilemap(&path, 3);
+
+        wait_events(
+            &server,
+            |event| matches!(event, AssetEvent::Changed { id: event_id, .. } if *event_id == id),
+        );
+        assert_eq!(
+            server.get_tilemap(id).unwrap().layers[0]
+                .get(1, 0)
+                .unwrap()
+                .id,
+            3
+        );
+    }
 }
