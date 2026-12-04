@@ -4,6 +4,7 @@
 //! floating editor window. Data models live in the engine content /
 //! render modules; these types only hold per-window editing state.
 
+pub mod sprite;
 pub mod tilemap;
 
 use std::path::{Path, PathBuf};
@@ -43,8 +44,9 @@ impl AssetEditorKind {
 
 /// Per-window editor state.
 pub enum AssetEditor {
+    Sprite(sprite::SpriteEditor),
     Tilemap(tilemap::TilemapEditor),
-    /// Placeholder until Tasks 11.3 / 11.4 land the remaining editors.
+    /// Placeholder until Task 11.4 lands the animation / font editors.
     Pending {
         kind: AssetEditorKind,
         message: String,
@@ -54,6 +56,7 @@ pub enum AssetEditor {
 impl AssetEditor {
     pub fn kind(&self) -> AssetEditorKind {
         match self {
+            Self::Sprite(_) => AssetEditorKind::Sprite,
             Self::Tilemap(_) => AssetEditorKind::Tilemap,
             Self::Pending { kind, .. } => *kind,
         }
@@ -61,6 +64,7 @@ impl AssetEditor {
 
     pub fn render(&mut self, ui: &mut Ui) {
         match self {
+            Self::Sprite(editor) => editor.render(ui),
             Self::Tilemap(editor) => editor.render(ui),
             Self::Pending { message, .. } => {
                 ui.label(message.as_str());
@@ -96,6 +100,10 @@ impl AssetEditors {
             return;
         };
         let editor = match kind {
+            AssetEditorKind::Sprite => match sprite::SpriteEditor::load(path) {
+                Ok(editor) => AssetEditor::Sprite(editor),
+                Err(message) => AssetEditor::Pending { kind, message },
+            },
             AssetEditorKind::Tilemap => match tilemap::TilemapEditor::load(path) {
                 Ok(editor) => AssetEditor::Tilemap(editor),
                 Err(message) => AssetEditor::Pending { kind, message },
@@ -103,7 +111,7 @@ impl AssetEditors {
             other => AssetEditor::Pending {
                 kind: other,
                 message: format!(
-                    "{} is not implemented yet (lands in Task 11.3/11.4).",
+                    "{} is not implemented yet (lands in Task 11.4).",
                     other.label()
                 ),
             },
@@ -186,5 +194,21 @@ mod tests {
         editors.open_path(Path::new("assets/hero.png"));
         assert_eq!(editors.open().len(), 1);
         assert_eq!(editors.open()[0].editor.kind(), AssetEditorKind::Sprite);
+    }
+
+    #[test]
+    fn opens_real_png_in_sprite_editor() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("hero.png");
+        image::RgbaImage::from_pixel(8, 4, image::Rgba([0, 0, 0, 255]))
+            .save(&path)
+            .unwrap();
+
+        let mut editors = AssetEditors::default();
+        editors.open_path(&path);
+
+        assert_eq!(editors.open().len(), 1);
+        assert_eq!(editors.open()[0].editor.kind(), AssetEditorKind::Sprite);
+        assert!(matches!(editors.open()[0].editor, AssetEditor::Sprite(_)));
     }
 }
