@@ -76,7 +76,8 @@
 | 音频 | ⚠️ | 2D 播放可用；热重载未接 |
 | 渲染 | ⚠️ | 只有纯色精灵上屏；贴图精灵被跳过；每精灵一次 draw |
 | 瓦片 / 文字 / UI | ⚠️ | 数据层与 CPU 逻辑完整；GPU 绘制为 stub 或极简 |
-| 编辑器 | ⚠️ E1.2 | 自有窗口循环 + 占位 chrome；未接入引擎 World |
+| 资源管线 | ✅ R4 | `AssetServer` 异步加载 / 状态机 / 事件 / 热重载；`project.gearx` 项目约定 |
+| 编辑器 | ✅ R3 | 五区布局、Play 克隆、撤销重做、Agent 面板、四个资产子编辑器 |
 | 3D / 跨平台 / 网络 / 性能工具 | ❌ | |
 
 ### 1.3 问题清单
@@ -162,6 +163,18 @@ R3（E1.3–E1.11）完成后（2026-12-04）：
 | `cargo fmt --all -- --check` | 通过 |
 
 > E1.10 采用 **editor-local 同步工具层**（`engine/editor/agent`）：不修改 `agent/dev`、不要求 `agent-module`；12 个工具全部经 `CommandStack`，默认 `RuleBasedBackend` 离线可用。E1.11 交付 Select/Move 视口工具与 sprite / animation / tilemap / font 四个资产子编辑器。真实 LLM 适配尚未开始。
+
+R4（资源与内容管线）完成后（2026-12-04）：
+
+| 命令 | 结果 |
+|------|------|
+| `cargo test --workspace` | **312 通过 / 4 ignored / 0 失败** |
+| `cargo test -p gearx --no-default-features --features physics,audio` | **173 通过 / 2 ignored / 0 失败** |
+| `cargo test -p gearx --features agent-module,physics,audio` | **350 通过 / 2 ignored / 0 失败** |
+| `cargo clippy --workspace --all-targets -- -D warnings` | 通过 |
+| `cargo fmt --all -- --check` | 通过 |
+
+> R4 新增 `engine::assets::AssetServer`（后台线程加载 + `Loading/Loaded/Failed` 状态机 + `Loaded/Failed/Changed` 事件 + `notify` 热重载）与 `ProjectConfig`（`project.gearx` RON，向上发现，`assets/` 与 `scenes/` 路径解析）。编辑器资产根目录与 `--play` 场景按项目解析，场景与音频变更可热重载；新增的 watcher 集成测试按平台差异标记 `#[ignore]`。
 
 ---
 
@@ -285,6 +298,8 @@ R0 ─► R1 ─► R2 ─► R3 ─► R4 ─► R7
 按 [editor-e1.md](superpowers/plans/2026-06-10-editor-e1.md) 执行，调整两处：E1.4 的视口改为直接使用 R2 的 `render_to`；E1.10 的工具改为生成 `Command`。退出标准不变：五区布局、Hierarchy / Inspector / 资源浏览器、Play 克隆与还原、撤销重做、Agent 面板、四个子编辑器。
 
 ### R4 资源与内容管线
+
+> **状态：✅ 2026-12-04 完成。** `AssetServer` 提供异步加载、状态机与事件；`project.gearx`（RON）约定项目根、`assets/` 与 `scenes/`；编辑器按项目解析资产根目录与 `--play` 场景；场景 RON 与音频文件变更通过 `notify` 热重载。精灵 / 瓦片子编辑器已随 E1.11 落地。
 
 `AssetServer`（异步、状态机、事件）、热重载接入音频与场景、项目目录约定（`project.gearx` + `scenes/` + `assets/`）、精灵与瓦片子编辑器落地。
 
