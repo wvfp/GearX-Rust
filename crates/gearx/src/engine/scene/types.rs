@@ -5,15 +5,14 @@ use thiserror::Error;
 
 use crate::engine::ecs::components::SpriteComponent;
 use crate::engine::ecs::{
-    AabbComponent, AccelerationComponent, CameraComponent, LifetimeComponent, MeshComponent,
-    NameComponent, TransformComponent, VelocityComponent,
+    AabbComponent, AccelerationComponent, CameraComponent, LifetimeComponent, NameComponent,
+    TransformComponent, VelocityComponent,
 };
 
 /// Current on-disk format version. Bump when the schema changes in a
 /// breaking way; minor additions should be backward-compatible.
-/// M2.6 bumped this to 2 (the wire format is identical; the migrator
-/// chain is now wired).
-pub const SCENE_FORMAT_VERSION: u32 = 2;
+/// v3 dropped the 3D `Mesh` component (v2 files are migrated on load).
+pub const SCENE_FORMAT_VERSION: u32 = 3;
 
 /// A serialized snapshot of an `ecs::World`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -46,6 +45,19 @@ pub struct EntityData {
 /// Tagged union of all serializable components. RON's `#[serde(tag = "type", content = "value")]`
 /// gives us a clean `ComponentEntry::Transform(...)` form like
 /// `(type: "Transform", value: (translation: ...))`.
+/// Legacy v2 3D mesh payload.
+///
+/// Kept only so scenes written before v3 can still be deserialized; the
+/// `v2 → v3` migrator drops these entries. Saving never produces this
+/// component.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct LegacyMesh {
+    pub vertices: Vec<[f32; 3]>,
+    pub indices: Vec<u32>,
+    pub vertex_buffer_handle: Option<u64>,
+    pub index_buffer_handle: Option<u64>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", content = "value")]
 pub enum ComponentEntry {
@@ -55,7 +67,8 @@ pub enum ComponentEntry {
     Lifetime(LifetimeComponent),
     Aabb(AabbComponent),
     Name(NameComponent),
-    Mesh(MeshComponent),
+    /// Legacy 3D mesh from v2 scenes; removed by the v2 → v3 migrator.
+    Mesh(LegacyMesh),
     Camera(CameraComponent),
     Sprite(SpriteComponent),
 }

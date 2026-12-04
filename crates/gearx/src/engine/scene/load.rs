@@ -9,8 +9,8 @@ use bevy_ecs::prelude::*;
 use crate::engine::ecs::components::SpriteComponent;
 #[allow(unused_imports)]
 use crate::engine::ecs::{
-    AabbComponent, AccelerationComponent, CameraComponent, LifetimeComponent, MeshComponent,
-    NameComponent, TransformComponent, VelocityComponent,
+    AabbComponent, AccelerationComponent, CameraComponent, LifetimeComponent, NameComponent,
+    TransformComponent, VelocityComponent,
 };
 
 use super::migrator::{migrate_to_current, CURRENT_SCHEMA_VERSION};
@@ -71,7 +71,6 @@ pub fn apply_to_world(world: &mut World, scene: &Scene) {
                 || e.get::<LifetimeComponent>().is_some()
                 || e.get::<AabbComponent>().is_some()
                 || e.get::<NameComponent>().is_some()
-                || e.get::<MeshComponent>().is_some()
                 || e.get::<CameraComponent>().is_some()
                 || e.get::<SpriteComponent>().is_some()
         })
@@ -103,8 +102,9 @@ pub fn apply_to_world(world: &mut World, scene: &Scene) {
                 ComponentEntry::Name(c) => {
                     entity_cmd.insert(c.clone());
                 }
-                ComponentEntry::Mesh(c) => {
-                    entity_cmd.insert(c.clone());
+                ComponentEntry::Mesh(_) => {
+                    // Legacy v2 mesh; the migrator drops these before
+                    // `apply_to_world` is reached.
                 }
                 ComponentEntry::Camera(c) => {
                     entity_cmd.insert(c.clone());

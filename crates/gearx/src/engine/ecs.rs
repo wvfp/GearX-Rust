@@ -111,14 +111,6 @@ pub struct OrthographicParams {
     pub far: f32,
 }
 
-#[derive(Component, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct MeshComponent {
-    pub vertices: Vec<[f32; 3]>,
-    pub indices: Vec<u32>,
-    pub vertex_buffer_handle: Option<u64>,
-    pub index_buffer_handle: Option<u64>,
-}
-
 // ===== Existing demo system (kept here) =====
 
 pub fn rotation_system(time: Res<FrameTime>, mut query: Query<&mut TransformComponent>) {

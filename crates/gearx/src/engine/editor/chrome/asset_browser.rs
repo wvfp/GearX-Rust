@@ -8,6 +8,7 @@
 //! Drag state lives in [`AssetDrag`] so it can cross the dock boundary
 //! (Assets tab → central viewport) inside a single egui frame.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use bevy_ecs::entity::Entity;
@@ -175,13 +176,16 @@ pub fn render_assets(ui: &mut Ui, panel: &mut AssetPanelState) {
     ui.separator();
 
     let root = panel.browser.root().to_path_buf();
+    // Render from the cached scan so we do not hit the filesystem every
+    // frame (which made the panel stutter on large asset folders).
+    let entries = panel.browser.entries().to_vec();
     let list_height = (ui.available_height() * 0.6).max(80.0);
     egui::ScrollArea::vertical()
         .max_height(list_height)
         .auto_shrink([false, false])
         .show(ui, |ui| {
             if root.is_dir() {
-                render_dir(ui, &root, panel);
+                render_tree(ui, &root, &entries, panel);
             } else {
                 ui.label(format!("No assets directory at {}", root.display()));
             }
@@ -191,33 +195,35 @@ pub fn render_assets(ui: &mut Ui, panel: &mut AssetPanelState) {
     render_preview(ui, panel);
 }
 
-fn render_dir(ui: &mut Ui, dir: &Path, panel: &mut AssetPanelState) {
-    let Ok(read) = std::fs::read_dir(dir) else {
-        return;
-    };
-
-    let mut dirs = Vec::new();
+/// Draw one directory level from the cached flat entry list.
+fn render_tree(ui: &mut Ui, dir: &Path, entries: &[PathBuf], panel: &mut AssetPanelState) {
+    let mut subdirs = BTreeSet::new();
     let mut files = Vec::new();
-    for entry in read.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            dirs.push(path);
+    for entry in entries {
+        let Ok(relative) = entry.strip_prefix(dir) else {
+            continue;
+        };
+        let mut parts = relative.components();
+        let Some(first) = parts.next() else {
+            continue;
+        };
+        if parts.next().is_some() {
+            subdirs.insert(dir.join(first.as_os_str()));
         } else {
-            files.push(path);
+            files.push(entry);
         }
     }
-    dirs.sort();
-    files.sort();
 
-    for sub in dirs {
+    for sub in subdirs {
         let label = file_name(&sub);
         egui::CollapsingHeader::new(label)
+            .id_salt(sub.clone())
             .default_open(false)
-            .show(ui, |ui| render_dir(ui, &sub, panel));
+            .show(ui, |ui| render_tree(ui, &sub, entries, panel));
     }
 
     for file in files {
-        let label = file_name(&file);
+        let label = file_name(file);
         let selected = panel.selected.as_deref() == Some(file.as_path());
         let response =
             ui.add(egui::Button::selectable(selected, label).sense(egui::Sense::click_and_drag()));
@@ -228,7 +234,7 @@ fn render_dir(ui: &mut Ui, dir: &Path, panel: &mut AssetPanelState) {
             panel.open_request = Some(file.clone());
         }
         if response.drag_started() {
-            panel.drag.start(file);
+            panel.drag.start(file.clone());
         }
     }
 }

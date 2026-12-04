@@ -5,8 +5,8 @@ use glam::{Quat, Vec3};
 use rand::{rngs::StdRng, RngExt, SeedableRng};
 
 use gearx::engine::ecs::{
-    AabbComponent, AccelerationComponent, FrameTime, LifetimeComponent, MeshComponent,
-    NameComponent, TransformComponent, VelocityComponent,
+    AabbComponent, AccelerationComponent, FrameTime, LifetimeComponent, NameComponent,
+    TransformComponent, VelocityComponent,
 };
 
 /// Number of asteroids spawned at world init. Picked to be small enough
@@ -37,7 +37,7 @@ pub struct AsteroidSpec {
 ///
 /// `seed` is forwarded to the RNG so tests are deterministic. The returned
 /// world contains:
-/// - 1 player entity with `Transform` + `Mesh` + `Name("player")`.
+/// - 1 player entity with `Transform` + `Name("player")`.
 /// - `NUM_ASTEROIDS` asteroid entities, each with `Transform` + `Velocity` +
 ///   `Rotation` (a Quat stored on the transform) + `Lifetime` + `Aabb` + `Name`.
 pub fn spawn_initial_world(seed: u64) -> (World, [Entity; 1 + NUM_ASTEROIDS]) {
@@ -70,7 +70,6 @@ fn spawn_player(world: &mut World) -> Entity {
             },
             // The player does NOT get a VelocityComponent by default — it
             // stays still unless the input system pushes it.
-            MeshComponent::default(),
         ))
         .id()
 }
@@ -108,7 +107,6 @@ fn spawn_asteroid(world: &mut World, idx: usize, rng: &mut StdRng) -> Entity {
                 min: pos - scale,
                 max: pos + scale,
             },
-            MeshComponent::default(),
         ))
         .id()
 }

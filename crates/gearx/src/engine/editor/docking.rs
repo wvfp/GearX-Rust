@@ -178,8 +178,8 @@ impl TabViewer for RightTabViewer<'_> {
     }
 
     fn ui(&mut self, ui: &mut Ui, tab: &mut RightTab) {
-        ui.heading(tab.label());
-        ui.separator();
+        // The dock tab bar already shows the title; avoid repeating it.
+        ui.add_space(2.0);
         match tab {
             RightTab::Hierarchy => {
                 crate::engine::editor::chrome::hierarchy::render_hierarchy(
@@ -218,19 +218,19 @@ impl TabViewer for BottomTabViewer {
     }
 
     fn ui(&mut self, ui: &mut Ui, tab: &mut BottomTab) {
-        ui.heading(tab.label());
-        ui.separator();
-        match tab {
-            BottomTab::Console => {
-                ui.label("Editor console (E1.10).");
-            }
-            BottomTab::Status => {
-                ui.label("Frame / mode / viewport status.");
-            }
-            BottomTab::Log => {
-                ui.label("Tracing output will be mirrored here.");
-            }
-        }
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| match tab {
+                BottomTab::Console => {
+                    ui.weak("Editor console (E1.10).");
+                }
+                BottomTab::Status => {
+                    ui.weak("Frame / mode / viewport status.");
+                }
+                BottomTab::Log => {
+                    ui.weak("Tracing output will be mirrored here.");
+                }
+            });
     }
 
     fn is_closeable(&self, _tab: &BottomTab) -> bool {

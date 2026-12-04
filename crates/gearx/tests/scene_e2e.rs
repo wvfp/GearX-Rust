@@ -1,5 +1,5 @@
 //! End-to-end test of the RON scene serializer:
-//!   - build a world with all 8 component types
+//!   - build a world with all registered 2D component types
 //!   - save to RON string
 //!   - parse back via `load_from_string`
 //!   - apply to a fresh world
@@ -13,7 +13,7 @@
 use bevy_ecs::prelude::*;
 use gearx::engine::ecs::{
     AabbComponent, AccelerationComponent, CameraComponent, CameraType, LifetimeComponent,
-    MeshComponent, NameComponent, OrthographicParams, TransformComponent, VelocityComponent,
+    NameComponent, OrthographicParams, TransformComponent, VelocityComponent,
 };
 use gearx::engine::scene::{
     apply_to_world, load, load_from_string, save, save_to_string, SceneError, SCENE_FORMAT_VERSION,
@@ -53,25 +53,17 @@ fn make_populated_world() -> (World, [Entity; 4]) {
         ))
         .id();
     let e3 = world
-        .spawn((
-            CameraComponent {
-                camera_type: CameraType::Orthographic(OrthographicParams {
-                    left: -10.0,
-                    right: 10.0,
-                    bottom: -10.0,
-                    top: 10.0,
-                    near: 0.1,
-                    far: 100.0,
-                }),
-                aspect: 1280.0 / 720.0,
-            },
-            MeshComponent {
-                vertices: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
-                indices: vec![0, 1, 2],
-                vertex_buffer_handle: Some(42), // GPU handle: v0.1 keeps the value
-                index_buffer_handle: Some(43),
-            },
-        ))
+        .spawn((CameraComponent {
+            camera_type: CameraType::Orthographic(OrthographicParams {
+                left: -10.0,
+                right: 10.0,
+                bottom: -10.0,
+                top: 10.0,
+                near: 0.1,
+                far: 100.0,
+            }),
+            aspect: 1280.0 / 720.0,
+        },))
         .id();
     (world, [e0, e1, e2, e3])
 }
@@ -102,7 +94,6 @@ fn round_trip_preserves_every_component() {
     let mut lifetimes = 0;
     let mut aabbs = 0;
     let mut names = 0;
-    let mut meshes = 0;
     let mut cameras = 0;
     for _ in world2.query::<&TransformComponent>().iter(&world2) {
         transforms += 1;
@@ -122,9 +113,6 @@ fn round_trip_preserves_every_component() {
     for _ in world2.query::<&NameComponent>().iter(&world2) {
         names += 1;
     }
-    for _ in world2.query::<&MeshComponent>().iter(&world2) {
-        meshes += 1;
-    }
     for _ in world2.query::<&CameraComponent>().iter(&world2) {
         cameras += 1;
     }
@@ -134,7 +122,6 @@ fn round_trip_preserves_every_component() {
     assert_eq!(lifetimes, 1);
     assert_eq!(aabbs, 1);
     assert_eq!(names, 1);
-    assert_eq!(meshes, 1);
     assert_eq!(cameras, 1);
 }
 
@@ -205,13 +192,6 @@ fn round_trip_preserves_component_values() {
         found_name = Some(n.0.clone());
     }
     assert_eq!(found_name, Some("player".to_string()));
-
-    // Mesh data
-    let mut found_mesh = None;
-    for m in world2.query::<&MeshComponent>().iter(&world2) {
-        found_mesh = Some((m.vertices.len(), m.indices.clone(), m.vertex_buffer_handle));
-    }
-    assert_eq!(found_mesh, Some((3, vec![0, 1, 2], Some(42))));
 }
 
 #[test]
@@ -236,11 +216,41 @@ fn empty_world_round_trips() {
                 || e.get::<LifetimeComponent>().is_some()
                 || e.get::<AabbComponent>().is_some()
                 || e.get::<NameComponent>().is_some()
-                || e.get::<MeshComponent>().is_some()
                 || e.get::<CameraComponent>().is_some()
         })
         .count();
     assert_eq!(user_count, 0);
+}
+
+#[test]
+fn v2_mesh_entries_are_dropped_on_load() {
+    use gearx::engine::scene::{ComponentEntry, EntityData, LegacyMesh, Scene};
+
+    let legacy = Scene {
+        version: 2,
+        name: "legacy3d".into(),
+        entities: vec![EntityData {
+            components: vec![
+                ComponentEntry::Mesh(LegacyMesh {
+                    vertices: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]],
+                    indices: vec![0, 1],
+                    vertex_buffer_handle: Some(7),
+                    index_buffer_handle: None,
+                }),
+                ComponentEntry::Name(NameComponent("hero".into())),
+            ],
+        }],
+    };
+    let ron = ron::ser::to_string(&legacy).expect("encode legacy scene");
+
+    let scene = load_from_string(&ron).expect("v2 scene with Mesh must still load");
+    assert_eq!(scene.version, SCENE_FORMAT_VERSION);
+    assert_eq!(scene.entities.len(), 1);
+    assert_eq!(scene.entities[0].components.len(), 1);
+    assert!(scene.entities[0]
+        .components
+        .iter()
+        .all(|component| !matches!(component, ComponentEntry::Mesh(_))));
 }
 
 #[test]

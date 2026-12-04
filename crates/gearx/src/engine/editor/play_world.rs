@@ -16,7 +16,7 @@ use crate::engine::ecs::components::{
     AabbComponent, AccelerationComponent, LifetimeComponent, NameComponent, SpriteComponent,
     VelocityComponent,
 };
-use crate::engine::ecs::{CameraComponent, MeshComponent, TransformComponent};
+use crate::engine::ecs::{CameraComponent, TransformComponent};
 use crate::engine::runtime::EngineRuntime;
 
 /// Marker for entities that stay in the editor and are never cloned
@@ -141,9 +141,6 @@ fn copy_entities(src: &World, dst: &mut World) {
         if let Some(c) = entity.get::<SpriteComponent>() {
             target.insert(c.clone());
         }
-        if let Some(c) = entity.get::<MeshComponent>() {
-            target.insert(c.clone());
-        }
         if let Some(c) = entity.get::<CameraComponent>() {
             target.insert(c.clone());
         }
@@ -158,7 +155,6 @@ fn is_play_entity(entity: &EntityRef<'_>) -> bool {
         || entity.get::<AabbComponent>().is_some()
         || entity.get::<LifetimeComponent>().is_some()
         || entity.get::<SpriteComponent>().is_some()
-        || entity.get::<MeshComponent>().is_some()
         || entity.get::<CameraComponent>().is_some()
 }
 

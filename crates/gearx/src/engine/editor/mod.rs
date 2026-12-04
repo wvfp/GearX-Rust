@@ -9,6 +9,7 @@ pub mod asset_editors;
 pub mod chrome;
 pub mod commands;
 pub mod docking;
+pub mod fonts;
 pub mod mode;
 pub mod play_agent;
 pub mod play_world;

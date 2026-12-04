@@ -34,7 +34,7 @@
 
 ### 0.2 期望形态
 
-**最终形态**：Windows / Linux / Android 可运行；单一 `gearx` 二进制打开即编辑器，F5 进入 Play；开发者用 RON 场景 + Rust 系统 + WASM 模块做以 2D 为主、3D 可用的中小型游戏；Agent 面板能查询和修改场景，所有写操作可撤销；无头模式下整套引擎可以在 CI 里跑测试。
+**最终形态**：Windows / Linux / Android 可运行；单一 `gearx` 二进制打开即编辑器，F5 进入 Play；开发者用 RON 场景 + Rust 系统 + WASM 模块做 2D 中小型游戏；Agent 面板能查询和修改场景，所有写操作可撤销；无头模式下整套引擎可以在 CI 里跑测试。
 
 | 阶段 | 用户可见 | 开发者可见 |
 |------|---------|-----------|
@@ -44,7 +44,6 @@
 | R3 | 五区布局、Hierarchy / Inspector / 资源浏览器、Play / Stop 还原 | 编辑器 E1.3–E1.11 交付 |
 | R4 | 资源异步加载、热重载、瓦片 / 精灵子编辑器 | 资源管线与内容工具 |
 | R5 | Agent 面板改场景、ECS Agent 在 Play 中行动 | 工具即命令，撤销覆盖 Agent 操作 |
-| R6 | 3D 相机路径、glTF 带材质显示 | 3D 管线 feature 门控 |
 | R7 | Android 真机运行、桌面安装包 | 交叉编译进 CI |
 | R8+ | 多人、性能、文档生态 | 沿用原路线 M5–M8 |
 
@@ -78,7 +77,7 @@
 | 瓦片 / 文字 / UI | ⚠️ | 数据层与 CPU 逻辑完整；GPU 绘制为 stub 或极简 |
 | 资源管线 | ✅ R4 | `AssetServer` 异步加载 / 状态机 / 事件 / 热重载；`project.gearx` 项目约定 |
 | 编辑器 | ✅ R5 | 五区布局、Play 克隆、撤销重做、Agent 面板（`EngineHostCore` / 写确认 / 截图）、Play 模式 ECS Agent、四个资产子编辑器 |
-| 3D / 跨平台 / 网络 / 性能工具 | ❌ | |
+| 跨平台 / 网络 / 性能工具 | ❌ | |
 
 ### 1.3 问题清单
 
@@ -251,7 +250,6 @@ R5（Agent 融合）完成后（2026-12-04）：
 | R3 | 编辑器 E1.3–E1.11 | 五区布局到 Agent 面板，按既有计划执行 | 15–20 人日 | R2 |
 | R4 | 资源与内容管线 | 异步加载、热重载、子编辑器、项目文件布局 | 6–8 人日 | R3 |
 | R5 | Agent 融合 | 工具即命令、ECS Agent 入 Play、截图 / 运行工具 | 6–8 人日 | R3 |
-| R6 | 3D 路径 | 透视相机管线、glTF 材质、基础光照 | 8–10 人日 | R2 |
 | R7 | 跨平台与打包 | Android 真机、桌面安装包、交叉编译 CI | 8–12 人日 | R4 |
 | R8+ | 网络 / 性能 / 生态 | 沿用原路线 M5–M8 | 按需 | R5 |
 
@@ -259,8 +257,7 @@ R5（Agent 融合）完成后（2026-12-04）：
 
 ```
 R0 ─► R1 ─► R2 ─► R3 ─► R4 ─► R7
-             │      ├─► R5
-             └─► R6
+                    ├─► R5
 ```
 
 ---
@@ -322,10 +319,6 @@ R0 ─► R1 ─► R2 ─► R3 ─► R4 ─► R7
 
 `EngineHostCore` 进程内持有 runtime；14 个编辑器工具全部走 `CommandStack`；Play 模式 ECS Agent 共用 `ToolRegistry`；新增 `take_screenshot` 与 `run_play_mode` 工具；写操作需确认。
 
-### R6 3D 路径
-
-`render-3d` feature：透视相机、glTF 网格与 PBR 材质、方向光 + 环境光；与 2D 共享后端与 extract / prepare 结构。
-
 ### R7 跨平台与打包
 
 `platform::android`（android-activity、Vulkan、触摸）、APK 构建、Windows / Linux 打包脚本、wasm32 与 Android 的 `cargo check` 进 CI。
@@ -345,7 +338,6 @@ R0 ─► R1 ─► R2 ─► R3 ─► R4 ─► R7
 | ADR-003 | Module 注册接口形态 | `register(&RuntimeBuilder)`，不暴露全量 `&mut App` 级别的访问 |
 | ADR-004 | 场景序列化来源 | bevy_reflect `TypeRegistry`，退役 `ComponentEntry` |
 | ADR-005 | 编辑器与运行时的设备共享 | 编辑器持有设备，runtime 借用 |
-| ADR-006 | 3D 管线是否独立 crate | 先 feature 门控，体积或编译时间成为问题再拆 |
 
 ## 6. 风险登记
 

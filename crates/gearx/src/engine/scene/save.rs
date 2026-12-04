@@ -8,8 +8,8 @@ use bevy_ecs::world::EntityRef;
 
 use crate::engine::ecs::components::SpriteComponent;
 use crate::engine::ecs::{
-    AabbComponent, AccelerationComponent, CameraComponent, LifetimeComponent, MeshComponent,
-    NameComponent, TransformComponent, VelocityComponent,
+    AabbComponent, AccelerationComponent, CameraComponent, LifetimeComponent, NameComponent,
+    TransformComponent, VelocityComponent,
 };
 
 use super::migrator::CURRENT_SCHEMA_VERSION;
@@ -81,9 +81,6 @@ fn extract_entity(entity_ref: EntityRef<'_>) -> EntityData {
     }
     if let Some(c) = entity_ref.get::<NameComponent>() {
         data.components.push(ComponentEntry::Name(c.clone()));
-    }
-    if let Some(c) = entity_ref.get::<MeshComponent>() {
-        data.components.push(ComponentEntry::Mesh(c.clone()));
     }
     if let Some(c) = entity_ref.get::<CameraComponent>() {
         data.components.push(ComponentEntry::Camera(c.clone()));

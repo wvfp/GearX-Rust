@@ -20,16 +20,21 @@ use std::time::Instant;
 use tracing::{info, warn};
 
 use winit::application::ApplicationHandler;
-use winit::dpi::{PhysicalPosition, PhysicalSize};
-use winit::event::{ElementState, KeyEvent, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, EventLoop};
+use winit::cursor::Cursor as WinitCursor;
+use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition};
+use winit::event::{ElementState, Ime, KeyEvent, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, NamedKey, PhysicalKey};
 use winit::raw_window_handle::{HasDisplayHandle, HasWindowHandle};
-use winit::window::{Window, WindowAttributes, WindowId};
+use winit::window::{
+    ImeCapabilities, ImeEnableRequest, ImeRequest, ImeRequestData, Window, WindowAttributes,
+    WindowId,
+};
 
 use egui::{
-    Color32, Context as EguiContext, Event as EguiEvent, FullOutput, Key as EguiKey, Modifiers,
-    PointerButton, Pos2, RawInput, Rect, TouchPhase, Ui, Vec2 as EguiVec2,
+    Color32, Context as EguiContext, CursorIcon as EguiCursorIcon, Event as EguiEvent, FullOutput,
+    Key as EguiKey, Modifiers, PlatformOutput, PointerButton, Pos2, RawInput, Rect, TouchPhase, Ui,
+    Vec2 as EguiVec2, ViewportId, ViewportInfo,
 };
 
 use super::agent::protocol::AgentMessage;
@@ -177,8 +182,19 @@ struct EditorHandler {
     egui_raw: RawInput,
     egui_renderer: Option<egui_wgpu::Renderer>,
     size: (u32, u32),
+    /// OS scale factor: physical pixels per logical point.
+    scale_factor: f32,
     cursor_pos: Option<Pos2>,
     modifiers: Modifiers,
+    /// Last cursor icon pushed to the window (avoids redundant updates).
+    cursor_icon: EguiCursorIcon,
+    /// Last IME cursor rectangle sent to the window, in points.
+    ime_cursor: Option<Rect>,
+    /// Set while an IME composition is in progress; keyboard text is then
+    /// ignored in favour of the IME `Commit` event.
+    ime_composing: bool,
+    /// Exponential moving average of the frame delta, for a stable FPS label.
+    smoothed_dt: f32,
     start_time: Instant,
     last_frame: Instant,
     frame_count: u64,
@@ -200,6 +216,8 @@ struct EditorHandler {
     tool_mode: ToolMode,
     move_drag: Option<move_tool::MoveDrag>,
     asset_editors: AssetEditors,
+    /// OS clipboard used by egui text fields (copy / cut / paste).
+    clipboard: Option<arboard::Clipboard>,
     /// Shared async loader + file watcher (R4).
     assets: AssetServer,
     /// Discovered project root and config, when a `project.gearx` exists.
@@ -265,8 +283,13 @@ impl EditorHandler {
             egui_raw: RawInput::default(),
             egui_renderer: None,
             size: (1280, 720),
+            scale_factor: 1.0,
             cursor_pos: None,
             modifiers: Modifiers::NONE,
+            cursor_icon: EguiCursorIcon::default(),
+            ime_cursor: None,
+            ime_composing: false,
+            smoothed_dt: 1.0 / 60.0,
             start_time: Instant::now(),
             last_frame: Instant::now(),
             frame_count: 0,
@@ -285,6 +308,7 @@ impl EditorHandler {
             tool_mode: ToolMode::Select,
             move_drag: None,
             asset_editors: AssetEditors::default(),
+            clipboard: arboard::Clipboard::new().ok(),
             assets,
             project,
             watched_scene: resolved_scene,
@@ -301,6 +325,22 @@ impl EditorHandler {
             return;
         }
         let ctx = EguiContext::default();
+        // egui's default fonts have no CJK glyphs; register a system font
+        // so Chinese text renders instead of tofu boxes.
+        match super::fonts::install(&ctx) {
+            Some(path) => info!(target: "gearx::editor", "UI font: {}", path.display()),
+            None => warn!(
+                target: "gearx::editor",
+                "no CJK UI font found (set {}); Chinese text may render as boxes",
+                super::fonts::FONT_ENV
+            ),
+        }
+        ctx.global_style_mut(|style| {
+            style.visuals = egui::Visuals::dark();
+            style.spacing.item_spacing = EguiVec2::new(8.0, 6.0);
+            style.spacing.button_padding = EguiVec2::new(8.0, 4.0);
+        });
+
         let surface_format = self.surface_config.as_ref().expect("surface_config").format;
         let device = self.device.as_ref().expect("device");
         let renderer = egui_wgpu::Renderer::new(
@@ -308,12 +348,16 @@ impl EditorHandler {
             surface_format,
             egui_wgpu::RendererOptions::default(),
         );
-        // Sync egui to a reasonable initial screen rect.
-        self.egui_raw.screen_rect = Some(Rect::from_min_size(
-            Pos2::ZERO,
-            EguiVec2::new(self.size.0 as f32, self.size.1 as f32),
-        ));
-        self.egui_raw.viewport_id = egui::ViewportId::ROOT;
+        // Sync egui to the initial screen rect, in points.
+        self.egui_raw.screen_rect = Some(screen_rect_points(self.size, self.scale_factor));
+        self.egui_raw.viewport_id = ViewportId::ROOT;
+        self.egui_raw.viewports.insert(
+            ViewportId::ROOT,
+            ViewportInfo {
+                native_pixels_per_point: Some(self.scale_factor),
+                ..Default::default()
+            },
+        );
         self.egui_ctx = Some(ctx);
         self.egui_renderer = Some(renderer);
     }
@@ -496,16 +540,70 @@ impl EditorHandler {
         }
     }
 
+    /// Mirror egui's cursor icon and IME cursor area into the OS window.
+    fn apply_platform_output(&mut self, output: &PlatformOutput) {
+        let Some(window) = self.window.as_ref() else {
+            return;
+        };
+        if output.cursor_icon != self.cursor_icon {
+            window.set_cursor(WinitCursor::from(winit_cursor_icon(output.cursor_icon)));
+            self.cursor_icon = output.cursor_icon;
+        }
+
+        let Some(ime) = output.ime.as_ref() else {
+            return;
+        };
+        let rect = ime.cursor_rect;
+        if self.ime_cursor == Some(rect) {
+            return;
+        }
+        self.ime_cursor = Some(rect);
+        let data = ImeRequestData::default().with_cursor_area(
+            LogicalPosition::new(rect.min.x as f64, rect.min.y as f64).into(),
+            LogicalSize::new(rect.width().max(1.0) as f64, rect.height().max(1.0) as f64).into(),
+        );
+        if let Err(error) = window.request_ime_update(ImeRequest::Update(data)) {
+            warn!(target: "gearx::editor", "IME cursor update failed: {error:?}");
+        }
+    }
+
+    /// Put egui's copied text on the OS clipboard.
+    fn set_clipboard_text(&mut self, text: String) {
+        if self.clipboard.is_none() {
+            self.clipboard = arboard::Clipboard::new().ok();
+        }
+        let Some(clipboard) = self.clipboard.as_mut() else {
+            return;
+        };
+        if let Err(error) = clipboard.set_text(text) {
+            warn!(target: "gearx::editor", "clipboard write failed: {error}");
+        }
+    }
+
     fn render_egui_frame(&mut self) {
         let ctx = self.egui_ctx.as_ref().expect("egui_ctx").clone();
-        // Per-frame: push the time delta so animations are smooth.
+        // `RawInput` is taken every frame, so the window size and DPI must
+        // be republished here (not only at init).
+        self.egui_raw.screen_rect = Some(screen_rect_points(self.size, self.scale_factor));
+        self.egui_raw.viewports.insert(
+            ViewportId::ROOT,
+            ViewportInfo {
+                native_pixels_per_point: Some(self.scale_factor),
+                ..Default::default()
+            },
+        );
+        self.egui_raw.modifiers = self.modifiers;
+        // Per-frame: push the time delta so animations are smooth. This
+        // measures the full frame (including present) by resetting the
+        // clock here rather than after presenting.
         self.egui_raw.time = Some(self.start_time.elapsed().as_secs_f64());
-        self.egui_raw.predicted_dt = self.last_frame.elapsed().as_secs_f32();
+        let dt = self.last_frame.elapsed().as_secs_f32().max(0.0001);
+        self.last_frame = Instant::now();
+        self.egui_raw.predicted_dt = dt;
+        self.smoothed_dt = self.smoothed_dt * 0.9 + dt * 0.1;
 
         let mode = self.app.mode();
         let frame = self.frame_count;
-        let dt = self.last_frame.elapsed().as_secs_f32().max(0.0001);
-        let size = self.size;
 
         // Advance the active world. Paused keeps the frame frozen.
         if !mode.is_paused() {
@@ -521,8 +619,14 @@ impl EditorHandler {
         }
 
         let full: FullOutput = ctx.run_ui(std::mem::take(&mut self.egui_raw), |ui| {
-            self.paint_editor_ui(ui, mode, frame, dt, size);
+            self.paint_editor_ui(ui, mode, frame);
         });
+        self.apply_platform_output(&full.platform_output);
+        for command in &full.platform_output.commands {
+            if let egui::OutputCommand::CopyText(text) = command {
+                self.set_clipboard_text(text.clone());
+            }
+        }
 
         // Agent tools queue side effects instead of touching the GPU or
         // mode state directly; run them now that the viewport has rendered.
@@ -605,14 +709,7 @@ impl EditorHandler {
     }
 
     /// Render one editor frame into the panel tree.
-    fn paint_editor_ui(
-        &mut self,
-        ui: &mut Ui,
-        mode: EditorMode,
-        frame: u64,
-        dt: f32,
-        size: (u32, u32),
-    ) {
+    fn paint_editor_ui(&mut self, ui: &mut Ui, mode: EditorMode, frame: u64) {
         // R4: drive async loads / hot reload before drawing the UI.
         self.poll_asset_events(mode);
 
@@ -626,7 +723,7 @@ impl EditorHandler {
 
         // Ctrl+Z / Ctrl+Y undo-redo (editor mode only; play mode has no
         // command history).
-        if mode.is_editor() {
+        if mode.is_editor() && !ui.ctx().egui_wants_keyboard_input() {
             let undo = ui
                 .ctx()
                 .input_mut(|i| i.consume_key(Modifiers::CTRL, EguiKey::Z));
@@ -646,13 +743,13 @@ impl EditorHandler {
 
         // Top toolbar
         egui::Panel::top("editor_top_bar").show_inside(ui, |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.heading("GearX Editor");
                 ui.separator();
                 let mode_label = match mode {
-                    EditorMode::Editor => "Editor",
-                    EditorMode::Playing => "Playing",
-                    EditorMode::Paused => "Paused",
+                    EditorMode::Editor => "EDIT",
+                    EditorMode::Playing => "PLAY",
+                    EditorMode::Paused => "PAUSE",
                 };
                 ui.colored_label(Color32::LIGHT_BLUE, mode_label);
                 ui.separator();
@@ -669,18 +766,18 @@ impl EditorHandler {
                 } else {
                     ui.label("Scene: <unsaved>");
                 }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(format!("{}x{}", size.0, size.1));
-                });
+                ui.separator();
+                let points = ui.ctx().content_rect().size();
+                ui.weak(format!("{:.0}x{:.0}", points.x, points.y));
             });
         });
 
         // Bottom status line
         egui::Panel::bottom("editor_status_bar").show_inside(ui, |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(format!("frame={frame}"));
                 ui.separator();
-                ui.label(format!("fps={:.1}", 1.0 / dt));
+                ui.label(format!("fps={:.1}", 1.0 / self.smoothed_dt.max(1e-4)));
                 ui.separator();
                 ui.label(format!(
                     "pan ({:.1}, {:.1})  zoom {:.2}x",
@@ -703,7 +800,9 @@ impl EditorHandler {
 
         // Left: Agent panel (E1.10)
         egui::Panel::left("editor_agent_panel")
-            .default_size(280.0)
+            .default_size(300.0)
+            .min_size(240.0)
+            .max_size(520.0)
             .resizable(true)
             .show_inside(ui, |ui| {
                 let mut ctx = EditorContext {
@@ -719,6 +818,8 @@ impl EditorHandler {
         // Right: Hierarchy / Inspector / Assets
         egui::Panel::right("editor_right_panel")
             .default_size(320.0)
+            .min_size(240.0)
+            .max_size(560.0)
             .resizable(true)
             .show_inside(ui, |ui| {
                 let mut viewer = RightTabViewer {
@@ -727,15 +828,20 @@ impl EditorHandler {
                     assets: &mut self.asset_panel,
                     commands: &mut self.commands,
                 };
-                egui_dock::DockArea::new(&mut self.docking.right).show_inside(ui, &mut viewer);
+                egui_dock::DockArea::new(&mut self.docking.right)
+                    .id(egui::Id::new("editor_right_dock"))
+                    .show_inside(ui, &mut viewer);
             });
 
         // Bottom: Console / Status / Log
         egui::Panel::bottom("editor_bottom_panel")
-            .default_size(180.0)
+            .default_size(160.0)
+            .min_size(90.0)
+            .max_size(400.0)
             .resizable(true)
             .show_inside(ui, |ui| {
                 egui_dock::DockArea::new(&mut self.docking.bottom)
+                    .id(egui::Id::new("editor_bottom_dock"))
                     .show_inside(ui, &mut BottomTabViewer);
             });
 
@@ -774,7 +880,7 @@ impl EditorHandler {
         if response.hovered() {
             let scroll = ui.input(|i| i.smooth_scroll_delta.y);
             if scroll.abs() > 0.0 {
-                let factor = (1.0 + scroll * 0.0015).clamp(0.5, 2.0);
+                let factor = (1.0 + scroll * 0.0025).clamp(0.5, 2.0);
                 self.viewport_state.handle_scroll(factor);
             }
         }
@@ -914,12 +1020,20 @@ impl ApplicationHandler for EditorHandler {
     fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
         info!(target: "gearx::editor", "can_create_surfaces — creating window & GPU surface");
 
+        // Logical size keeps the editor at a comfortable size on high-DPI
+        // screens without spilling past the monitor edges.
         let window_attrs = WindowAttributes::default()
             .with_title("GearX Editor")
-            .with_surface_size(PhysicalSize::new(self.size.0, self.size.1));
+            .with_surface_size(LogicalSize::new(1120.0, 680.0))
+            .with_min_surface_size(LogicalSize::new(640.0, 400.0));
         let window: Box<dyn Window> = event_loop
             .create_window(window_attrs)
             .expect("Failed to create editor window");
+
+        self.scale_factor = window.scale_factor() as f32;
+        let surface_size = window.surface_size();
+        self.size = (surface_size.width.max(1), surface_size.height.max(1));
+        enable_ime(window.as_ref());
 
         // Create wgpu instance / surface / device / queue.
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
@@ -1000,7 +1114,9 @@ impl ApplicationHandler for EditorHandler {
             &mut self.egui_raw,
             &mut self.cursor_pos,
             &mut self.modifiers,
-            self.size,
+            self.scale_factor,
+            &mut self.ime_composing,
+            &mut self.clipboard,
         );
 
         match event {
@@ -1024,6 +1140,14 @@ impl ApplicationHandler for EditorHandler {
                     info!(target: "gearx::editor", "Esc — stop play");
                     self.stop_play();
                     self.app.stop();
+                } else if self
+                    .egui_ctx
+                    .as_ref()
+                    .is_some_and(|ctx| ctx.egui_wants_keyboard_input())
+                {
+                    // A text field has focus: Esc cancels editing there
+                    // instead of quitting the editor.
+                    info!(target: "gearx::editor", "Esc — text field focused, ignoring quit");
                 } else {
                     info!(target: "gearx::editor", "Esc — quitting");
                     self.persist_tabs();
@@ -1060,10 +1184,8 @@ impl ApplicationHandler for EditorHandler {
                     return;
                 }
                 self.size = (size.width.max(1), size.height.max(1));
-                self.egui_raw.screen_rect = Some(Rect::from_min_size(
-                    Pos2::ZERO,
-                    EguiVec2::new(self.size.0 as f32, self.size.1 as f32),
-                ));
+                self.egui_raw.screen_rect = Some(screen_rect_points(self.size, self.scale_factor));
+                self.ime_cursor = None;
                 if let (Some(surface), Some(device), Some(cfg)) = (
                     self.surface.as_ref(),
                     self.device.as_ref(),
@@ -1074,19 +1196,31 @@ impl ApplicationHandler for EditorHandler {
                     surface.configure(device, cfg);
                 }
             }
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                self.scale_factor = (scale_factor as f32).max(0.1);
+                self.egui_raw.screen_rect = Some(screen_rect_points(self.size, self.scale_factor));
+                if let Some(info) = self.egui_raw.viewports.get_mut(&ViewportId::ROOT) {
+                    info.native_pixels_per_point = Some(self.scale_factor);
+                }
+                self.ime_cursor = None;
+            }
             WindowEvent::RedrawRequested => {
                 self.render_egui_frame();
                 self.frame_count += 1;
-                self.last_frame = Instant::now();
-                if let Some(window) = &self.window {
-                    window.request_redraw();
-                }
             }
             _ => {}
         }
     }
 
-    fn about_to_wait(&mut self, _event_loop: &dyn ActiveEventLoop) {
+    fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
+        // Cap the editor at ~60 FPS instead of spinning the GPU as fast as
+        // the driver allows.
+        const FRAME_TIME: f32 = 1.0 / 60.0;
+        let elapsed = self.last_frame.elapsed().as_secs_f32();
+        let wait = (FRAME_TIME - elapsed).max(0.001);
+        event_loop.set_control_flow(ControlFlow::WaitUntil(
+            Instant::now() + std::time::Duration::from_secs_f32(wait),
+        ));
         if let Some(window) = &self.window {
             window.request_redraw();
         }
@@ -1103,13 +1237,17 @@ fn translate_winit_event_for_egui(
     raw: &mut RawInput,
     cursor_pos: &mut Option<Pos2>,
     modifiers: &mut Modifiers,
-    _size: (u32, u32),
+    scale_factor: f32,
+    ime_composing: &mut bool,
+    clipboard: &mut Option<arboard::Clipboard>,
 ) {
+    let scale = scale_factor.max(0.1);
     match event {
         WindowEvent::SurfaceResized(s) => {
-            let w = s.width.max(1) as f32;
-            let h = s.height.max(1) as f32;
-            raw.screen_rect = Some(Rect::from_min_size(Pos2::ZERO, EguiVec2::new(w, h)));
+            raw.screen_rect = Some(screen_rect_points(
+                (s.width.max(1), s.height.max(1)),
+                scale_factor,
+            ));
         }
         WindowEvent::CloseRequested => {
             raw.events.push(EguiEvent::WindowFocused(false));
@@ -1118,27 +1256,76 @@ fn translate_winit_event_for_egui(
             raw.events.push(EguiEvent::WindowFocused(*focused));
         }
         WindowEvent::ScaleFactorChanged { .. } => {
-            // Recompute on next resize; egui uses pixels_per_point from
-            // the actual paint.
+            // The window event handler refreshes `screen_rect` with the new
+            // scale factor; nothing to translate here.
         }
         WindowEvent::ModifiersChanged(m) => {
             *modifiers = winit_modifiers_to_egui(m.state());
             raw.modifiers = *modifiers;
         }
         WindowEvent::KeyboardInput { event, .. } => {
-            let Some(key) = winit_key_to_egui(&event.physical_key, &event.logical_key) else {
-                return; // not an egui-mapped key
-            };
-            raw.events.push(EguiEvent::Key {
-                key,
-                physical_key: None,
-                pressed: event.state == ElementState::Pressed,
-                modifiers: *modifiers,
-                repeat: event.repeat,
-            });
+            let pressed = event.state == ElementState::Pressed;
+            if pressed && !*ime_composing {
+                // Printable text (this is what makes text fields work).
+                if let Some(text) = event.text.as_deref() {
+                    if !text.is_empty()
+                        && !modifiers.ctrl
+                        && !modifiers.alt
+                        && !text.chars().any(char::is_control)
+                    {
+                        raw.events.push(EguiEvent::Text(text.to_owned()));
+                    }
+                }
+            }
+            if pressed && modifiers.command {
+                // egui expects the backend to turn the clipboard shortcuts
+                // into dedicated events.
+                if let PhysicalKey::Code(code) = event.physical_key {
+                    match code {
+                        KeyCode::KeyC => raw.events.push(EguiEvent::Copy),
+                        KeyCode::KeyX => raw.events.push(EguiEvent::Cut),
+                        KeyCode::KeyV => {
+                            if let Some(text) = read_clipboard(clipboard) {
+                                raw.events.push(EguiEvent::Paste(text));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            if let Some(key) = winit_key_to_egui(&event.physical_key, &event.logical_key) {
+                raw.events.push(EguiEvent::Key {
+                    key,
+                    physical_key: None,
+                    pressed,
+                    modifiers: *modifiers,
+                    repeat: event.repeat,
+                });
+            }
         }
+        WindowEvent::Ime(ime) => match ime {
+            Ime::Enabled => {
+                *ime_composing = false;
+                raw.events.push(EguiEvent::Ime(egui::ImeEvent::Enabled));
+            }
+            Ime::Preedit(text, _) => {
+                *ime_composing = !text.is_empty();
+                raw.events
+                    .push(EguiEvent::Ime(egui::ImeEvent::Preedit(text.clone())));
+            }
+            Ime::Commit(text) => {
+                *ime_composing = false;
+                raw.events
+                    .push(EguiEvent::Ime(egui::ImeEvent::Commit(text.clone())));
+            }
+            Ime::Disabled => {
+                *ime_composing = false;
+                raw.events.push(EguiEvent::Ime(egui::ImeEvent::Disabled));
+            }
+            _ => {}
+        },
         WindowEvent::PointerMoved { position, .. } => {
-            let p = Pos2::new(position.x as f32, position.y as f32);
+            let p = Pos2::new(position.x as f32 / scale, position.y as f32 / scale);
             *cursor_pos = Some(p);
             raw.events.push(EguiEvent::PointerMoved(p));
         }
@@ -1165,20 +1352,89 @@ fn translate_winit_event_for_egui(
             });
         }
         WindowEvent::MouseWheel { delta, .. } => {
-            let (x, y) = match delta {
-                winit::event::MouseScrollDelta::LineDelta(x, y) => (*x, *y),
-                winit::event::MouseScrollDelta::PixelDelta(PhysicalPosition { x, y }) => {
-                    (*x as f32, *y as f32)
+            let (unit, x, y) = match delta {
+                winit::event::MouseScrollDelta::LineDelta(x, y) => {
+                    (egui::MouseWheelUnit::Line, *x, *y)
                 }
+                winit::event::MouseScrollDelta::PixelDelta(PhysicalPosition { x, y }) => (
+                    egui::MouseWheelUnit::Point,
+                    *x as f32 / scale,
+                    *y as f32 / scale,
+                ),
             };
             raw.events.push(EguiEvent::MouseWheel {
-                unit: egui::MouseWheelUnit::Line,
+                unit,
                 delta: EguiVec2::new(x, y),
                 phase: TouchPhase::Move,
                 modifiers: *modifiers,
             });
         }
         _ => {}
+    }
+}
+
+/// Screen size in points for the given physical size and scale factor.
+fn screen_rect_points(size: (u32, u32), scale_factor: f32) -> Rect {
+    let scale = scale_factor.max(0.1);
+    Rect::from_min_size(
+        Pos2::ZERO,
+        EguiVec2::new(size.0 as f32 / scale, size.1 as f32 / scale),
+    )
+}
+
+/// Read text from the OS clipboard, creating the handle on first use.
+fn read_clipboard(clipboard: &mut Option<arboard::Clipboard>) -> Option<String> {
+    if clipboard.is_none() {
+        *clipboard = arboard::Clipboard::new().ok();
+    }
+    clipboard.as_mut()?.get_text().ok()
+}
+
+/// Enable IME composition (needed for Chinese/Japanese/Korean input).
+fn enable_ime(window: &dyn Window) {
+    let capabilities = ImeCapabilities::new().with_cursor_area();
+    let data = ImeRequestData::default().with_cursor_area(
+        LogicalPosition::new(0.0, 0.0).into(),
+        LogicalSize::new(0.0, 0.0).into(),
+    );
+    let Some(request) = ImeEnableRequest::new(capabilities, data) else {
+        return;
+    };
+    if let Err(error) = window.request_ime_update(ImeRequest::Enable(request)) {
+        warn!(target: "gearx::editor", "IME enable failed: {error:?}");
+    }
+}
+
+/// Translate an egui cursor icon to a winit one.
+fn winit_cursor_icon(icon: EguiCursorIcon) -> winit::cursor::CursorIcon {
+    use winit::cursor::CursorIcon;
+    match icon {
+        EguiCursorIcon::ContextMenu => CursorIcon::ContextMenu,
+        EguiCursorIcon::Help => CursorIcon::Help,
+        EguiCursorIcon::PointingHand => CursorIcon::Pointer,
+        EguiCursorIcon::Progress => CursorIcon::Progress,
+        EguiCursorIcon::Wait => CursorIcon::Wait,
+        EguiCursorIcon::Cell => CursorIcon::Cell,
+        EguiCursorIcon::Crosshair => CursorIcon::Crosshair,
+        EguiCursorIcon::Text => CursorIcon::Text,
+        EguiCursorIcon::VerticalText => CursorIcon::VerticalText,
+        EguiCursorIcon::Alias => CursorIcon::Alias,
+        EguiCursorIcon::Copy => CursorIcon::Copy,
+        EguiCursorIcon::Move => CursorIcon::Move,
+        EguiCursorIcon::NoDrop => CursorIcon::NoDrop,
+        EguiCursorIcon::NotAllowed => CursorIcon::NotAllowed,
+        EguiCursorIcon::Grab => CursorIcon::Grab,
+        EguiCursorIcon::Grabbing => CursorIcon::Grabbing,
+        EguiCursorIcon::AllScroll => CursorIcon::AllScroll,
+        EguiCursorIcon::ResizeHorizontal => CursorIcon::EwResize,
+        EguiCursorIcon::ResizeVertical => CursorIcon::NsResize,
+        EguiCursorIcon::ResizeNeSw => CursorIcon::NeswResize,
+        EguiCursorIcon::ResizeNwSe => CursorIcon::NwseResize,
+        EguiCursorIcon::ResizeColumn => CursorIcon::ColResize,
+        EguiCursorIcon::ResizeRow => CursorIcon::RowResize,
+        EguiCursorIcon::ZoomIn => CursorIcon::ZoomIn,
+        EguiCursorIcon::ZoomOut => CursorIcon::ZoomOut,
+        _ => CursorIcon::Default,
     }
 }
 
@@ -1208,10 +1464,60 @@ fn winit_key_to_egui(physical: &PhysicalKey, logical: &winit::keyboard::Key) -> 
             KeyCode::Tab => Some(EguiKey::Tab),
             KeyCode::Backspace => Some(EguiKey::Backspace),
             KeyCode::Delete => Some(EguiKey::Delete),
-            KeyCode::KeyY => Some(EguiKey::Y),
-            KeyCode::KeyZ => Some(EguiKey::Z),
+            KeyCode::Insert => Some(EguiKey::Insert),
+            KeyCode::Home => Some(EguiKey::Home),
+            KeyCode::End => Some(EguiKey::End),
+            KeyCode::PageUp => Some(EguiKey::PageUp),
+            KeyCode::PageDown => Some(EguiKey::PageDown),
             KeyCode::Enter | KeyCode::NumpadEnter => Some(EguiKey::Enter),
             KeyCode::Space => Some(EguiKey::Space),
+            KeyCode::Minus => Some(EguiKey::Minus),
+            KeyCode::Equal => Some(EguiKey::Equals),
+            KeyCode::BracketLeft => Some(EguiKey::OpenBracket),
+            KeyCode::BracketRight => Some(EguiKey::CloseBracket),
+            KeyCode::Backslash => Some(EguiKey::Backslash),
+            KeyCode::Semicolon => Some(EguiKey::Semicolon),
+            KeyCode::Quote => Some(EguiKey::Quote),
+            KeyCode::Comma => Some(EguiKey::Comma),
+            KeyCode::Period => Some(EguiKey::Period),
+            KeyCode::Slash => Some(EguiKey::Slash),
+            KeyCode::Backquote => Some(EguiKey::Backtick),
+            KeyCode::Digit0 | KeyCode::Numpad0 => Some(EguiKey::Num0),
+            KeyCode::Digit1 | KeyCode::Numpad1 => Some(EguiKey::Num1),
+            KeyCode::Digit2 | KeyCode::Numpad2 => Some(EguiKey::Num2),
+            KeyCode::Digit3 | KeyCode::Numpad3 => Some(EguiKey::Num3),
+            KeyCode::Digit4 | KeyCode::Numpad4 => Some(EguiKey::Num4),
+            KeyCode::Digit5 | KeyCode::Numpad5 => Some(EguiKey::Num5),
+            KeyCode::Digit6 | KeyCode::Numpad6 => Some(EguiKey::Num6),
+            KeyCode::Digit7 | KeyCode::Numpad7 => Some(EguiKey::Num7),
+            KeyCode::Digit8 | KeyCode::Numpad8 => Some(EguiKey::Num8),
+            KeyCode::Digit9 | KeyCode::Numpad9 => Some(EguiKey::Num9),
+            KeyCode::KeyA => Some(EguiKey::A),
+            KeyCode::KeyB => Some(EguiKey::B),
+            KeyCode::KeyC => Some(EguiKey::C),
+            KeyCode::KeyD => Some(EguiKey::D),
+            KeyCode::KeyE => Some(EguiKey::E),
+            KeyCode::KeyF => Some(EguiKey::F),
+            KeyCode::KeyG => Some(EguiKey::G),
+            KeyCode::KeyH => Some(EguiKey::H),
+            KeyCode::KeyI => Some(EguiKey::I),
+            KeyCode::KeyJ => Some(EguiKey::J),
+            KeyCode::KeyK => Some(EguiKey::K),
+            KeyCode::KeyL => Some(EguiKey::L),
+            KeyCode::KeyM => Some(EguiKey::M),
+            KeyCode::KeyN => Some(EguiKey::N),
+            KeyCode::KeyO => Some(EguiKey::O),
+            KeyCode::KeyP => Some(EguiKey::P),
+            KeyCode::KeyQ => Some(EguiKey::Q),
+            KeyCode::KeyR => Some(EguiKey::R),
+            KeyCode::KeyS => Some(EguiKey::S),
+            KeyCode::KeyT => Some(EguiKey::T),
+            KeyCode::KeyU => Some(EguiKey::U),
+            KeyCode::KeyV => Some(EguiKey::V),
+            KeyCode::KeyW => Some(EguiKey::W),
+            KeyCode::KeyX => Some(EguiKey::X),
+            KeyCode::KeyY => Some(EguiKey::Y),
+            KeyCode::KeyZ => Some(EguiKey::Z),
             KeyCode::F1 => Some(EguiKey::F1),
             KeyCode::F2 => Some(EguiKey::F2),
             KeyCode::F3 => Some(EguiKey::F3),
@@ -1237,6 +1543,11 @@ fn winit_key_to_egui(physical: &PhysicalKey, logical: &winit::keyboard::Key) -> 
             NamedKey::Enter => Some(EguiKey::Enter),
             NamedKey::Backspace => Some(EguiKey::Backspace),
             NamedKey::Delete => Some(EguiKey::Delete),
+            NamedKey::Insert => Some(EguiKey::Insert),
+            NamedKey::Home => Some(EguiKey::Home),
+            NamedKey::End => Some(EguiKey::End),
+            NamedKey::PageUp => Some(EguiKey::PageUp),
+            NamedKey::PageDown => Some(EguiKey::PageDown),
             NamedKey::ArrowDown => Some(EguiKey::ArrowDown),
             NamedKey::ArrowLeft => Some(EguiKey::ArrowLeft),
             NamedKey::ArrowRight => Some(EguiKey::ArrowRight),
@@ -1272,6 +1583,13 @@ mod tests {
         assert!(!app.should_quit());
         app.quit();
         assert!(app.should_quit());
+    }
+
+    #[test]
+    fn screen_rect_uses_points_at_scale() {
+        let rect = screen_rect_points((1920, 1080), 2.0);
+        assert_eq!(rect.width(), 960.0);
+        assert_eq!(rect.height(), 540.0);
     }
 
     #[test]

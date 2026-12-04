@@ -82,7 +82,10 @@ impl AgentPanel {
         });
         ui.separator();
 
-        let list_height = (ui.available_height() - 72.0).max(80.0);
+        // Reserve room for the input row, or for the confirmation card.
+        let pending = self.core.pending().cloned();
+        let reserve = if pending.is_some() { 104.0 } else { 64.0 };
+        let list_height = (ui.available_height() - reserve).max(80.0);
         egui::ScrollArea::vertical()
             .max_height(list_height)
             .auto_shrink([false, false])
@@ -110,7 +113,6 @@ impl AgentPanel {
                 ui.label("Stop play mode to edit with the agent.");
             }
 
-            let pending = self.core.pending().cloned();
             if let Some(call) = pending {
                 ui.colored_label(
                     egui::Color32::YELLOW,
@@ -127,13 +129,19 @@ impl AgentPanel {
                 return;
             }
 
-            let response = ui.add(
-                egui::TextEdit::singleline(&mut self.input)
-                    .hint_text("自然语言或工具请求")
-                    .desired_width(f32::INFINITY),
-            );
-            let submitted = ui.button("Send").clicked()
-                || (response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+            let submitted = ui
+                .horizontal(|ui| {
+                    let width = (ui.available_width() - 72.0).max(80.0);
+                    let response = ui.add(
+                        egui::TextEdit::singleline(&mut self.input)
+                            .hint_text("自然语言或工具请求")
+                            .desired_width(width),
+                    );
+                    let clicked = ui.button("Send").clicked();
+                    clicked
+                        || (response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+                })
+                .inner;
             if enabled && submitted {
                 self.submit(ctx);
             }

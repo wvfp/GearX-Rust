@@ -10,7 +10,7 @@ use bevy_ecs::prelude::World;
 use egui::Ui;
 
 use crate::engine::ecs::components::{NameComponent, SpriteComponent};
-use crate::engine::ecs::{CameraComponent, MeshComponent, TransformComponent};
+use crate::engine::ecs::{CameraComponent, TransformComponent};
 use crate::engine::editor::commands::{CommandStack, DespawnEntityCommand};
 use crate::engine::editor::selection::SelectionResource;
 
@@ -57,7 +57,6 @@ fn is_scene_entity(entity: &bevy_ecs::world::EntityRef<'_>) -> bool {
     entity.get::<NameComponent>().is_some()
         || entity.get::<TransformComponent>().is_some()
         || entity.get::<SpriteComponent>().is_some()
-        || entity.get::<MeshComponent>().is_some()
         || entity.get::<CameraComponent>().is_some()
 }
 
@@ -111,7 +110,8 @@ pub fn render_hierarchy(
             }
         });
 
-    if ui.input(|i| i.key_pressed(egui::Key::Delete)) {
+    // Ignore Delete while a text field has focus (e.g. renaming an entity).
+    if !ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.key_pressed(egui::Key::Delete)) {
         despawn_selected_via_command(world, selection, commands);
     }
 }

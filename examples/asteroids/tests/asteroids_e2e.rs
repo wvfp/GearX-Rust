@@ -7,7 +7,7 @@ use asteroids::world::{asteroid_schedule, spawn_initial_world, NUM_ASTEROIDS, PL
 use bevy_ecs::prelude::*;
 use gearx::engine::ecs::{
     AabbComponent, AccelerationComponent, CameraComponent, FrameTime, LifetimeComponent,
-    MeshComponent, NameComponent, TransformComponent, VelocityComponent,
+    NameComponent, TransformComponent, VelocityComponent,
 };
 use gearx::engine::scene::{apply_to_world, load_from_string, save_to_string};
 
@@ -25,7 +25,6 @@ fn count_user_entities(world: &World) -> usize {
                 || e.get::<LifetimeComponent>().is_some()
                 || e.get::<AabbComponent>().is_some()
                 || e.get::<NameComponent>().is_some()
-                || e.get::<MeshComponent>().is_some()
                 || e.get::<CameraComponent>().is_some()
         })
         .count()

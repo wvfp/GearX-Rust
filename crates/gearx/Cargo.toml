@@ -111,10 +111,6 @@ wasmtime = { version = "45", optional = true, default-features = false, features
 wasm-encoder = { version = "0.251", optional = true }
 # Optional: Gamepad input (M1.1)
 gilrs = { version = "0.11.2", optional = true }
-# Plan M1.2: glTF asset loading
-gltf = "1"
-# gltf-json not used directly (we hand-craft JSON in test fixtures)
-# gltf-json = "1"
 # M2.4: TTF font rasterization (CPU-side, GPU upload is the renderer's job)
 fontdue = "0.9"
 
@@ -124,6 +120,8 @@ egui-wgpu = { version = "0.34", optional = true }
 egui_dock = { version = "0.19.1", optional = true }
 egui_extras = { version = "0.34", optional = true }
 bevy_reflect = { version = "0.19.0-rc.2", optional = true }
+# Text clipboard for egui text fields (copy/cut/paste).
+arboard = { version = "3.7", optional = true, default-features = false }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -149,6 +147,7 @@ editor = [
     "dep:egui_dock",
     "dep:egui_extras",
     "dep:bevy_reflect",
+    "dep:arboard",
 ]
 profiler = ["dep:wgpu-profiler"]
 audio = ["dep:kira"]
