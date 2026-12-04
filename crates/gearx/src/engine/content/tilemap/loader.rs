@@ -78,3 +78,68 @@ pub fn load_tilemap(path: &Path) -> Result<Tilemap> {
     }
     Ok(tm)
 }
+
+/// Save a tilemap using the same `.tmap` JSON schema the loader reads.
+pub fn save_tilemap(path: &Path, tilemap: &Tilemap) -> Result<()> {
+    let file = TmapFile::from_tilemap(tilemap);
+    let json = serde_json::to_string_pretty(&file).context("serialize tmap")?;
+    std::fs::write(path, json).with_context(|| format!("write {}", path.display()))?;
+    Ok(())
+}
+
+impl TmapFile {
+    fn from_tilemap(tilemap: &Tilemap) -> Self {
+        Self {
+            name: tilemap.name.clone(),
+            atlas: tilemap.atlas.0,
+            tile_size_world: tilemap.tile_size_world,
+            layers: tilemap
+                .layers
+                .iter()
+                .map(|layer| {
+                    let rows = (0..layer.height)
+                        .map(|y| {
+                            (0..layer.width)
+                                .map(|x| {
+                                    layer.get(x, y).map(|tile| tile.id).unwrap_or(0).to_string()
+                                })
+                                .collect::<Vec<_>>()
+                                .join(" ")
+                        })
+                        .collect();
+                    TmapLayer {
+                        width: layer.width,
+                        height: layer.height,
+                        tile_size_px: layer.tile_size_px,
+                        rows,
+                    }
+                })
+                .collect(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn save_and_load_roundtrip() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("level.tmap");
+
+        let mut tilemap = Tilemap::new("level", AtlasId(3), 1.0);
+        let mut layer = TileLayer::new(3, 2);
+        layer.set(1, 0, Tile::new(7));
+        tilemap.add_layer(layer);
+
+        save_tilemap(&path, &tilemap).unwrap();
+        let loaded = load_tilemap(&path).unwrap();
+
+        assert_eq!(loaded.name, "level");
+        assert_eq!(loaded.atlas, AtlasId(3));
+        assert_eq!(loaded.layers.len(), 1);
+        assert_eq!(loaded.layers[0].get(1, 0).unwrap().id, 7);
+        assert_eq!(loaded.layers[0].get(0, 0).unwrap().id, 0);
+    }
+}

@@ -34,6 +34,7 @@ use egui::{
 
 use super::agent::{AgentPanel, EditorContext};
 use super::app::EditorApp;
+use super::asset_editors::AssetEditors;
 use super::chrome::asset_browser::AssetPanelState;
 use super::chrome::viewport::{ViewportRenderer, ViewportState, BASE_VIEW_HEIGHT};
 use super::commands::{CommandStack, SpawnEntityCommand};
@@ -129,6 +130,7 @@ struct EditorHandler {
     agent: AgentPanel,
     tool_mode: ToolMode,
     move_drag: Option<move_tool::MoveDrag>,
+    asset_editors: AssetEditors,
 }
 
 impl EditorHandler {
@@ -168,6 +170,7 @@ impl EditorHandler {
             agent: AgentPanel::new(),
             tool_mode: ToolMode::Select,
             move_drag: None,
+            asset_editors: AssetEditors::default(),
         }
     }
 
@@ -453,6 +456,12 @@ impl EditorHandler {
         egui::CentralPanel::default().show_inside(ui, |ui| {
             self.paint_viewport(ui, mode);
         });
+
+        // Asset double-click opens a floating sub-editor (E1.11).
+        if let Some(path) = self.asset_panel.open_request.take() {
+            self.asset_editors.open_path(&path);
+        }
+        self.asset_editors.show(ui.ctx());
 
         if self.docking.sync_active() {
             if let Err(e) = self.docking.tabs.save(&self.tab_path) {

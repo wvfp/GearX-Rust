@@ -10,5 +10,5 @@ mod render;
 
 pub use chunk::{TilemapChunk, CHUNK_SIZE};
 pub use data::{Tile, TileLayer, Tilemap};
-pub use loader::load_tilemap;
+pub use loader::{load_tilemap, save_tilemap};
 pub use render::{emit_chunk_instances, TilemapRenderer};

@@ -5,6 +5,7 @@
 
 pub mod agent;
 pub mod app;
+pub mod asset_editors;
 pub mod chrome;
 pub mod commands;
 pub mod docking;

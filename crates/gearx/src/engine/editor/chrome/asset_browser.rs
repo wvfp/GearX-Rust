@@ -131,6 +131,8 @@ pub struct AssetPanelState {
     pub preview: Option<egui::TextureHandle>,
     pub preview_error: Option<String>,
     preview_for: Option<PathBuf>,
+    /// Set by a double-click; the runtime opens the matching editor.
+    pub open_request: Option<PathBuf>,
 }
 
 impl AssetPanelState {
@@ -142,6 +144,7 @@ impl AssetPanelState {
             preview: None,
             preview_error: None,
             preview_for: None,
+            open_request: None,
         }
     }
 
@@ -157,6 +160,7 @@ impl AssetPanelState {
         self.preview = None;
         self.preview_error = None;
         self.preview_for = None;
+        self.open_request = None;
     }
 }
 
@@ -219,6 +223,9 @@ fn render_dir(ui: &mut Ui, dir: &Path, panel: &mut AssetPanelState) {
             ui.add(egui::Button::selectable(selected, label).sense(egui::Sense::click_and_drag()));
         if response.clicked() {
             panel.selected = Some(file.clone());
+        }
+        if response.double_clicked() {
+            panel.open_request = Some(file.clone());
         }
         if response.drag_started() {
             panel.drag.start(file);
