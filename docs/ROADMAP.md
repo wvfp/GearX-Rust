@@ -77,7 +77,7 @@
 | 渲染 | ⚠️ | 只有纯色精灵上屏；贴图精灵被跳过；每精灵一次 draw |
 | 瓦片 / 文字 / UI | ⚠️ | 数据层与 CPU 逻辑完整；GPU 绘制为 stub 或极简 |
 | 资源管线 | ✅ R4 | `AssetServer` 异步加载 / 状态机 / 事件 / 热重载；`project.gearx` 项目约定 |
-| 编辑器 | ✅ R3 | 五区布局、Play 克隆、撤销重做、Agent 面板、四个资产子编辑器 |
+| 编辑器 | ✅ R5 | 五区布局、Play 克隆、撤销重做、Agent 面板（`EngineHostCore` / 写确认 / 截图）、Play 模式 ECS Agent、四个资产子编辑器 |
 | 3D / 跨平台 / 网络 / 性能工具 | ❌ | |
 
 ### 1.3 问题清单
@@ -99,7 +99,7 @@
 | P1-2 | ~~UI 渲染器只计数；瓦片与文字渲染未走同一管线~~ **R2 已修复**（瓦片 / 文字 / UI 均产出 `SpriteInstance`；编辑器与 demo 上屏留待 R3） | `ui/render.rs`、`content/*/render.rs` |
 | P1-3 | 场景序列化是封闭枚举，新增组件必须改枚举；与 Inspector 依赖的 bevy_reflect 并存两套 | `scene/types.rs:50-59` |
 | P1-4 | ~~物理 Schedule 与主 Schedule 分离，固定步长由资源累加器驱动，没有统一的帧阶段~~ **R1 已修复**（`PhysicsModule` 注册进 `FixedUpdate`，由 runtime 统一累加） | `physics/schedule.rs`（legacy 入口保留） |
-| P1-5 | Agent 的 `HostState` 不持有 World，12 个编辑器工具尚无落点；ECS Agent 只在 demo 用 MockBackend | `agent/dev/server.rs`、`modules/agent_runtime/` |
+| P1-5 | ~~Agent 的 `HostState` 不持有 World，12 个编辑器工具尚无落点；ECS Agent 只在 demo 用 MockBackend~~ **R5 已修复**（`EngineHostCore` + 14 工具 + Play 模式 `PlayAgent`） | `engine/editor/agent/host.rs`、`engine/editor/play_agent.rs` |
 | P1-6 | ~~输入状态在 `GearXEngine.input_state` 与 ECS 资源间每帧 clone；编辑器另有一套 egui 桥接~~ **R1 已修复**（事件直接写入 ECS `InputState`，帧末清边沿） | `input/bridge.rs`、`core.rs` |
 
 **P2 工程化**
@@ -175,6 +175,19 @@ R4（资源与内容管线）完成后（2026-12-04）：
 | `cargo fmt --all -- --check` | 通过 |
 
 > R4 新增 `engine::assets::AssetServer`（后台线程加载 + `Loading/Loaded/Failed` 状态机 + `Loaded/Failed/Changed` 事件 + `notify` 热重载）与 `ProjectConfig`（`project.gearx` RON，向上发现，`assets/` 与 `scenes/` 路径解析）。编辑器资产根目录与 `--play` 场景按项目解析，场景与音频变更可热重载；新增的 watcher 集成测试按平台差异标记 `#[ignore]`。
+
+R5（Agent 融合）完成后（2026-12-04）：
+
+| 命令 | 结果 |
+|------|------|
+| `cargo test --workspace` | **332 通过 / 4 ignored / 0 失败** |
+| `cargo test -p gearx --no-default-features --features physics,audio` | **173 通过 / 3 ignored / 0 失败** |
+| `cargo test -p gearx --features agent-module,physics,audio` | **370 通过 / 3 ignored / 0 失败** |
+| `cargo clippy --workspace --all-targets -- -D warnings` | 通过 |
+| `cargo clippy -p gearx --all-targets --features agent-module,physics,audio -- -D warnings` | 通过 |
+| `cargo fmt --all -- --check` | 通过 |
+
+> R5 新增编辑器内 `EngineHostCore`（backend + `Arc<EditorToolRegistry>` + 待确认队列 + 白名单）：工具 12 → 14（`take_screenshot` / `run_play_mode`），写工具全部经 `CommandStack` 且面板内联 Confirm/Cancel；截图回读视口离屏纹理写 PNG；Play 模式 `PlayAgent` 复用同一注册表，在临时世界中按白名单 AutoApprove 行动。`Command` trait 增加 `Sync`，使 `CommandStack` 可作为 ECS 资源。新增 20 个测试；无新增 `#[ignore]`。
 
 ---
 
@@ -305,7 +318,9 @@ R0 ─► R1 ─► R2 ─► R3 ─► R4 ─► R7
 
 ### R5 Agent 融合
 
-`EngineHostCore` 进程内持有 runtime；12 个编辑器工具全部走 `CommandStack`；Play 模式 ECS Agent 共用 `ToolRegistry`；新增 `take_screenshot` 与 `run_play_mode` 工具；写操作需确认。
+> **状态：✅ 2026-12-04 完成。** 编辑器内 `EngineHostCore` 统一 backend / 14 工具 / 待确认队列；写工具全部经 `CommandStack`，面板内联确认后才执行；`take_screenshot` 回读视口纹理写 PNG；`run_play_mode` 控制 start / pause / stop；Play 模式 `PlayAgent` 复用同一注册表，并在白名单范围内自动行动。
+
+`EngineHostCore` 进程内持有 runtime；14 个编辑器工具全部走 `CommandStack`；Play 模式 ECS Agent 共用 `ToolRegistry`；新增 `take_screenshot` 与 `run_play_mode` 工具；写操作需确认。
 
 ### R6 3D 路径
 
