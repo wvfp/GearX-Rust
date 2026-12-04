@@ -1,11 +1,12 @@
-//! E1.2 minimal editor runtime — winit + egui-wgpu event loop.
+//! Editor runtime — winit + egui-wgpu event loop.
 //!
-//! Owns the [`EditorApp`] state machine and a winit/egui event loop.
+//! Owns the [`EditorApp`] state machine, the editor world
+//! ([`EngineRuntime`]), the dock layout (E1.3) and the viewport (E1.4).
 //! F5 toggles between `Editor` and `Playing`. Esc requests quit.
 //!
-//! v0.1: minimal chrome — top bar (mode + scene + FPS), central
-//! viewport placeholder, bottom status line. E1.3+ replaces the
-//! central placeholder with the 5-panel `egui_dock` layout.
+//! Layout: left Agent panel, center viewport, right dock
+//! (Hierarchy / Inspector / Assets), bottom dock (Console / Status / Log),
+//! plus a top toolbar and bottom status line.
 //!
 //! Note: `egui-winit 0.34.x` bundles `winit 0.30.x`, but this project
 //! is on `winit 0.31-beta.2`. We do the (small) winit→egui input
@@ -13,6 +14,8 @@
 //! `translate_winit_event_for_egui` below.
 
 use anyhow::{Context, Result};
+use glam::Vec2;
+use std::path::PathBuf;
 use std::time::Instant;
 use tracing::{info, warn};
 
@@ -26,11 +29,22 @@ use winit::window::{Window, WindowAttributes, WindowId};
 
 use egui::{
     Color32, Context as EguiContext, Event as EguiEvent, FullOutput, Key as EguiKey, Modifiers,
-    PointerButton, Pos2, RawInput, Rect, TouchPhase, Ui, Vec2,
+    PointerButton, Pos2, RawInput, Rect, TouchPhase, Ui, Vec2 as EguiVec2,
 };
 
+use super::agent::{AgentPanel, EditorContext};
 use super::app::EditorApp;
+use super::chrome::asset_browser::AssetPanelState;
+use super::chrome::viewport::{ViewportRenderer, ViewportState, BASE_VIEW_HEIGHT};
+use super::commands::{CommandStack, SpawnEntityCommand};
+use super::docking::{BottomTabViewer, Docking, RightTabViewer, TabState};
 use super::mode::EditorMode;
+use super::play_world::PlayWorldManager;
+use super::selection::SelectionResource;
+
+use crate::engine::ecs::components::{NameComponent, SpriteComponent};
+use crate::engine::render::AtlasRegistry;
+use crate::engine::runtime::EngineRuntime;
 
 /// Top-level entry point. Builds an `EventLoop`, an `EditorApp`, and
 /// drives them through `ApplicationHandler`.
@@ -45,6 +59,37 @@ pub fn run_editor(app: EditorApp, play_scene: Option<String>) -> Result<()> {
         .run_app(handler)
         .map_err(|e| anyhow::anyhow!("event loop error: {e}"))?;
     Ok(())
+}
+
+/// Populate a small authoring scene so the viewport has something to
+/// show. E1.5 lists these entities in the Hierarchy panel; scene loading
+/// (E1.8) replaces the placeholder content.
+fn spawn_editor_scene(runtime: &mut EngineRuntime) {
+    runtime
+        .world_mut()
+        .insert_resource(AtlasRegistry::default());
+
+    let colors: [[f32; 3]; 5] = [
+        [0.90, 0.25, 0.30],
+        [0.25, 0.80, 0.45],
+        [0.25, 0.55, 0.95],
+        [0.95, 0.80, 0.25],
+        [0.80, 0.40, 0.90],
+    ];
+    let world = runtime.world_mut();
+    // Backdrop.
+    world.spawn((
+        NameComponent("Backdrop".into()),
+        SpriteComponent::solid(Vec2::ZERO, Vec2::new(12.0, 7.0), [0.10, 0.13, 0.18]).with_z(-10.0),
+    ));
+    for (i, color) in colors.iter().enumerate() {
+        let x = -4.0 + i as f32 * 2.0;
+        world.spawn((
+            NameComponent(format!("Sprite {}", i + 1)),
+            SpriteComponent::solid(Vec2::new(x, 0.0), Vec2::splat(1.2), *color)
+                .with_z(i as f32 * 0.1),
+        ));
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -69,10 +114,28 @@ struct EditorHandler {
     start_time: Instant,
     last_frame: Instant,
     frame_count: u64,
+
+    /// Editor world (scene being authored).
+    runtime: EngineRuntime,
+    docking: Docking,
+    tab_path: PathBuf,
+    viewport_state: ViewportState,
+    viewport: Option<ViewportRenderer>,
+    selection: SelectionResource,
+    asset_panel: AssetPanelState,
+    play: Option<PlayWorldManager>,
+    commands: CommandStack,
+    agent: AgentPanel,
 }
 
 impl EditorHandler {
     fn new(app: EditorApp, play_scene: Option<String>) -> Self {
+        let mut runtime = EngineRuntime::new();
+        spawn_editor_scene(&mut runtime);
+
+        let tab_path = TabState::default_path();
+        let tabs = TabState::load(&tab_path).unwrap_or_default();
+
         Self {
             app,
             play_scene,
@@ -90,6 +153,16 @@ impl EditorHandler {
             start_time: Instant::now(),
             last_frame: Instant::now(),
             frame_count: 0,
+            runtime,
+            docking: Docking::new(tabs),
+            tab_path,
+            viewport_state: ViewportState::new(),
+            viewport: None,
+            selection: SelectionResource::new(),
+            asset_panel: AssetPanelState::new(AssetPanelState::default_root()),
+            play: None,
+            commands: CommandStack::new(),
+            agent: AgentPanel::new(),
         }
     }
 
@@ -108,11 +181,47 @@ impl EditorHandler {
         // Sync egui to a reasonable initial screen rect.
         self.egui_raw.screen_rect = Some(Rect::from_min_size(
             Pos2::ZERO,
-            Vec2::new(self.size.0 as f32, self.size.1 as f32),
+            EguiVec2::new(self.size.0 as f32, self.size.1 as f32),
         ));
         self.egui_raw.viewport_id = egui::ViewportId::ROOT;
         self.egui_ctx = Some(ctx);
         self.egui_renderer = Some(renderer);
+    }
+
+    /// Persist the active tabs (called on shutdown).
+    fn persist_tabs(&mut self) {
+        self.docking.sync_active();
+        if let Err(e) = self.docking.tabs.save(&self.tab_path) {
+            warn!(target: "gearx::editor", "failed to save tab state: {e}");
+        }
+    }
+
+    /// Snapshot the editor scene into a throwaway play runtime (E1.8).
+    fn start_play(&mut self) {
+        let mut manager = PlayWorldManager::new();
+        manager.clone_from(self.runtime.world());
+        // Textured sprites need the same GPU atlas registry; move it over
+        // while playing and return it on stop.
+        if let Some(atlas) = self.runtime.world_mut().remove_resource::<AtlasRegistry>() {
+            if let Some(runtime) = manager.runtime_mut() {
+                runtime.world_mut().insert_resource(atlas);
+            }
+        }
+        self.play = Some(manager);
+    }
+
+    /// Drop the play runtime, restoring shared resources (E1.8).
+    fn stop_play(&mut self) {
+        let Some(mut manager) = self.play.take() else {
+            return;
+        };
+        manager.apply_to(self.runtime.world_mut());
+        if let Some(atlas) = manager
+            .runtime_mut()
+            .and_then(|runtime| runtime.world_mut().remove_resource::<AtlasRegistry>())
+        {
+            self.runtime.world_mut().insert_resource(atlas);
+        }
     }
 
     fn render_egui_frame(&mut self) {
@@ -122,13 +231,25 @@ impl EditorHandler {
         self.egui_raw.predicted_dt = self.last_frame.elapsed().as_secs_f32();
 
         let mode = self.app.mode();
-        let play_scene = self.play_scene.clone();
         let frame = self.frame_count;
         let dt = self.last_frame.elapsed().as_secs_f32().max(0.0001);
         let size = self.size;
 
+        // Advance the active world. Paused keeps the frame frozen.
+        if !mode.is_paused() {
+            let runtime = match mode {
+                EditorMode::Editor => Some(&mut self.runtime),
+                EditorMode::Playing | EditorMode::Paused => {
+                    self.play.as_mut().and_then(|manager| manager.runtime_mut())
+                }
+            };
+            if let Some(runtime) = runtime {
+                runtime.tick_with_dt(dt);
+            }
+        }
+
         let full: FullOutput = ctx.run_ui(std::mem::take(&mut self.egui_raw), |ui| {
-            paint_editor_ui(ui, mode, play_scene.as_deref(), frame, dt, size);
+            self.paint_editor_ui(ui, mode, frame, dt, size);
         });
 
         // Paint tessellated primitives via egui-wgpu
@@ -202,6 +323,236 @@ impl EditorHandler {
         }
         queue.submit(std::iter::once(encoder.finish()));
         frame.present();
+    }
+
+    /// Render one editor frame into the panel tree.
+    fn paint_editor_ui(
+        &mut self,
+        ui: &mut Ui,
+        mode: EditorMode,
+        frame: u64,
+        dt: f32,
+        size: (u32, u32),
+    ) {
+        // Ctrl+Z / Ctrl+Y undo-redo (editor mode only; play mode has no
+        // command history).
+        if mode.is_editor() {
+            let undo = ui
+                .ctx()
+                .input_mut(|i| i.consume_key(Modifiers::CTRL, EguiKey::Z));
+            let redo = ui
+                .ctx()
+                .input_mut(|i| i.consume_key(Modifiers::CTRL, EguiKey::Y));
+            if undo || redo {
+                let (commands, runtime) = (&mut self.commands, self.runtime.world_mut());
+                if undo {
+                    commands.undo(runtime);
+                }
+                if redo {
+                    commands.redo(runtime);
+                }
+            }
+        }
+
+        // Top toolbar
+        egui::Panel::top("editor_top_bar").show_inside(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.heading("GearX Editor");
+                ui.separator();
+                let mode_label = match mode {
+                    EditorMode::Editor => "Editor",
+                    EditorMode::Playing => "Playing",
+                    EditorMode::Paused => "Paused",
+                };
+                ui.colored_label(Color32::LIGHT_BLUE, mode_label);
+                ui.separator();
+                if let Some(scene) = self.play_scene.as_deref() {
+                    ui.label(format!("Scene: {scene}"));
+                } else {
+                    ui.label("Scene: <unsaved>");
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(format!("{}x{}", size.0, size.1));
+                });
+            });
+        });
+
+        // Bottom status line
+        egui::Panel::bottom("editor_status_bar").show_inside(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(format!("frame={frame}"));
+                ui.separator();
+                ui.label(format!("fps={:.1}", 1.0 / dt));
+                ui.separator();
+                ui.label(format!(
+                    "pan ({:.1}, {:.1})  zoom {:.2}x",
+                    self.viewport_state.offset.0,
+                    self.viewport_state.offset.1,
+                    self.viewport_state.zoom_level
+                ));
+                ui.separator();
+                ui.label("F5: play/stop");
+                ui.separator();
+                ui.label("Del: delete selected");
+                ui.separator();
+                ui.label("Ctrl+Z/Y: undo/redo");
+                ui.separator();
+                ui.label("Esc: quit");
+            });
+        });
+
+        // Left: Agent panel (E1.10)
+        egui::Panel::left("editor_agent_panel")
+            .default_size(280.0)
+            .resizable(true)
+            .show_inside(ui, |ui| {
+                let mut ctx = EditorContext {
+                    world: self.runtime.world_mut(),
+                    commands: &mut self.commands,
+                    selection: &mut self.selection,
+                    mode,
+                };
+                self.agent.render(ui, &mut ctx);
+            });
+
+        // Right: Hierarchy / Inspector / Assets
+        egui::Panel::right("editor_right_panel")
+            .default_size(320.0)
+            .resizable(true)
+            .show_inside(ui, |ui| {
+                let mut viewer = RightTabViewer {
+                    world: self.runtime.world_mut(),
+                    selection: &mut self.selection,
+                    assets: &mut self.asset_panel,
+                    commands: &mut self.commands,
+                };
+                egui_dock::DockArea::new(&mut self.docking.right).show_inside(ui, &mut viewer);
+            });
+
+        // Bottom: Console / Status / Log
+        egui::Panel::bottom("editor_bottom_panel")
+            .default_size(180.0)
+            .resizable(true)
+            .show_inside(ui, |ui| {
+                egui_dock::DockArea::new(&mut self.docking.bottom)
+                    .show_inside(ui, &mut BottomTabViewer);
+            });
+
+        // Center: viewport
+        egui::CentralPanel::default().show_inside(ui, |ui| {
+            self.paint_viewport(ui, mode);
+        });
+
+        if self.docking.sync_active() {
+            if let Err(e) = self.docking.tabs.save(&self.tab_path) {
+                warn!(target: "gearx::editor", "failed to save tab state: {e}");
+            }
+        }
+    }
+
+    /// Render the active world (editor or play) and paint the texture.
+    fn paint_viewport(&mut self, ui: &mut Ui, mode: EditorMode) {
+        let (rect, response) =
+            ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
+
+        // Pan with primary / middle drag, zoom with the wheel.
+        if response.dragged_by(PointerButton::Primary) || response.dragged_by(PointerButton::Middle)
+        {
+            let delta = ui.input(|i| i.pointer.delta());
+            let world_per_px =
+                (BASE_VIEW_HEIGHT / self.viewport_state.zoom_level) / rect.height().max(1.0);
+            self.viewport_state
+                .handle_drag(-delta.x * world_per_px, delta.y * world_per_px);
+        }
+        if response.hovered() {
+            let scroll = ui.input(|i| i.smooth_scroll_delta.y);
+            if scroll.abs() > 0.0 {
+                let factor = (1.0 + scroll * 0.0015).clamp(0.5, 2.0);
+                self.viewport_state.handle_scroll(factor);
+            }
+        }
+
+        // Drop an asset dragged from the Assets tab (E1.7).
+        if ui.input(|i| i.pointer.any_released()) {
+            if let Some(path) = self.asset_panel.drag.take() {
+                if let Some(pos) = ui.input(|i| i.pointer.latest_pos()) {
+                    if rect.contains(pos) {
+                        let (x, y) = self.viewport_state.screen_to_world(pos, rect);
+                        let command = SpawnEntityCommand::from_asset(&path, Vec2::new(x, y));
+                        let (commands, runtime) = (&mut self.commands, self.runtime.world_mut());
+                        commands.push(Box::new(command), runtime);
+                    }
+                }
+            }
+        }
+
+        let pixels_per_point = ui.ctx().pixels_per_point();
+        let pixel_size = (
+            (rect.width() * pixels_per_point).round().max(1.0) as u32,
+            (rect.height() * pixels_per_point).round().max(1.0) as u32,
+        );
+
+        // Lazily create the offscreen target once the GPU is ready.
+        if self.viewport.is_none() {
+            if let (Some(device), Some(renderer)) =
+                (self.device.as_ref(), self.egui_renderer.as_mut())
+            {
+                if let Some(cfg) = self.surface_config.as_ref() {
+                    match ViewportRenderer::new(device, cfg.format, pixel_size, renderer) {
+                        Ok(vp) => self.viewport = Some(vp),
+                        Err(e) => warn!(target: "gearx::editor", "viewport init failed: {e}"),
+                    }
+                }
+            }
+        }
+
+        if let (Some(device), Some(queue)) = (self.device.as_ref(), self.queue.as_ref()) {
+            let runtime = match mode {
+                EditorMode::Editor => Some(&mut self.runtime),
+                EditorMode::Playing | EditorMode::Paused => {
+                    self.play.as_mut().and_then(|manager| manager.runtime_mut())
+                }
+            };
+            if let (Some(runtime), Some(vp), Some(renderer)) =
+                (runtime, self.viewport.as_mut(), self.egui_renderer.as_mut())
+            {
+                vp.resize(device, pixel_size, renderer);
+                vp.render(runtime, &self.viewport_state, device, queue);
+            }
+        }
+
+        let painter = ui.painter();
+        match &self.viewport {
+            Some(vp) => {
+                painter.image(
+                    vp.texture_id(),
+                    rect,
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                    Color32::WHITE,
+                );
+            }
+            None => {
+                painter.rect_filled(rect, 0.0, Color32::from_rgb(18, 22, 30));
+                painter.text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    "Viewport initializing…",
+                    egui::FontId::proportional(16.0),
+                    Color32::GRAY,
+                );
+            }
+        }
+
+        painter.text(
+            rect.left_top() + EguiVec2::new(8.0, 6.0),
+            egui::Align2::LEFT_TOP,
+            format!(
+                "{} entities  |  drag: pan  wheel: zoom",
+                crate::engine::scene::count_user_entities(self.runtime.world())
+            ),
+            egui::FontId::monospace(12.0),
+            Color32::from_rgb(140, 150, 170),
+        );
     }
 }
 
@@ -301,6 +652,7 @@ impl ApplicationHandler for EditorHandler {
         match event {
             WindowEvent::CloseRequested => {
                 info!(target: "gearx::editor", "CloseRequested — quitting");
+                self.persist_tabs();
                 self.app.quit();
                 event_loop.exit();
             }
@@ -313,9 +665,17 @@ impl ApplicationHandler for EditorHandler {
                     },
                 ..
             } => {
-                info!(target: "gearx::editor", "Esc — quitting");
-                self.app.quit();
-                event_loop.exit();
+                if self.app.mode().is_active() {
+                    // Esc in play mode stops the game and discards the clone.
+                    info!(target: "gearx::editor", "Esc — stop play");
+                    self.stop_play();
+                    self.app.stop();
+                } else {
+                    info!(target: "gearx::editor", "Esc — quitting");
+                    self.persist_tabs();
+                    self.app.quit();
+                    event_loop.exit();
+                }
             }
             WindowEvent::KeyboardInput {
                 event:
@@ -328,10 +688,12 @@ impl ApplicationHandler for EditorHandler {
             } => match self.app.mode() {
                 EditorMode::Editor => {
                     info!(target: "gearx::editor", "F5 — play");
+                    self.start_play();
                     self.app.play();
                 }
                 EditorMode::Playing => {
                     info!(target: "gearx::editor", "F5 — stop");
+                    self.stop_play();
                     self.app.stop();
                 }
                 EditorMode::Paused => {
@@ -346,7 +708,7 @@ impl ApplicationHandler for EditorHandler {
                 self.size = (size.width.max(1), size.height.max(1));
                 self.egui_raw.screen_rect = Some(Rect::from_min_size(
                     Pos2::ZERO,
-                    Vec2::new(self.size.0 as f32, self.size.1 as f32),
+                    EguiVec2::new(self.size.0 as f32, self.size.1 as f32),
                 ));
                 if let (Some(surface), Some(device), Some(cfg)) = (
                     self.surface.as_ref(),
@@ -393,7 +755,7 @@ fn translate_winit_event_for_egui(
         WindowEvent::SurfaceResized(s) => {
             let w = s.width.max(1) as f32;
             let h = s.height.max(1) as f32;
-            raw.screen_rect = Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(w, h)));
+            raw.screen_rect = Some(Rect::from_min_size(Pos2::ZERO, EguiVec2::new(w, h)));
         }
         WindowEvent::CloseRequested => {
             raw.events.push(EguiEvent::WindowFocused(false));
@@ -457,7 +819,7 @@ fn translate_winit_event_for_egui(
             };
             raw.events.push(EguiEvent::MouseWheel {
                 unit: egui::MouseWheelUnit::Line,
-                delta: Vec2::new(x, y),
+                delta: EguiVec2::new(x, y),
                 phase: TouchPhase::Move,
                 modifiers: *modifiers,
             });
@@ -491,6 +853,9 @@ fn winit_key_to_egui(physical: &PhysicalKey, logical: &winit::keyboard::Key) -> 
             KeyCode::Escape => Some(EguiKey::Escape),
             KeyCode::Tab => Some(EguiKey::Tab),
             KeyCode::Backspace => Some(EguiKey::Backspace),
+            KeyCode::Delete => Some(EguiKey::Delete),
+            KeyCode::KeyY => Some(EguiKey::Y),
+            KeyCode::KeyZ => Some(EguiKey::Z),
             KeyCode::Enter | KeyCode::NumpadEnter => Some(EguiKey::Enter),
             KeyCode::Space => Some(EguiKey::Space),
             KeyCode::F1 => Some(EguiKey::F1),
@@ -517,6 +882,7 @@ fn winit_key_to_egui(physical: &PhysicalKey, logical: &winit::keyboard::Key) -> 
             NamedKey::Tab => Some(EguiKey::Tab),
             NamedKey::Enter => Some(EguiKey::Enter),
             NamedKey::Backspace => Some(EguiKey::Backspace),
+            NamedKey::Delete => Some(EguiKey::Delete),
             NamedKey::ArrowDown => Some(EguiKey::ArrowDown),
             NamedKey::ArrowLeft => Some(EguiKey::ArrowLeft),
             NamedKey::ArrowRight => Some(EguiKey::ArrowRight),
@@ -540,74 +906,6 @@ fn winit_key_to_egui(physical: &PhysicalKey, logical: &winit::keyboard::Key) -> 
         }
     }
     None
-}
-
-// ---------------------------------------------------------------------------
-// UI paint — kept tiny; E1.3 replaces this with a 5-panel `egui_dock` layout.
-// ---------------------------------------------------------------------------
-
-fn paint_editor_ui(
-    ui: &mut Ui,
-    mode: EditorMode,
-    play_scene: Option<&str>,
-    frame: u64,
-    dt: f32,
-    size: (u32, u32),
-) {
-    // Top bar
-    egui::Panel::top("editor_top_bar").show_inside(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.heading("GearX Editor");
-            ui.separator();
-            let mode_label = match mode {
-                EditorMode::Editor => "Editor",
-                EditorMode::Playing => "Playing",
-                EditorMode::Paused => "Paused",
-            };
-            ui.colored_label(Color32::LIGHT_BLUE, mode_label);
-            ui.separator();
-            if let Some(scene) = play_scene {
-                ui.label(format!("Scene: {scene}"));
-            } else {
-                ui.label("Scene: <unsaved>");
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(format!("{}x{}", size.0, size.1));
-            });
-        });
-    });
-
-    // Bottom status
-    egui::Panel::bottom("editor_status_bar").show_inside(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.label(format!("frame={frame}"));
-            ui.separator();
-            ui.label(format!("fps={:.1}", 1.0 / dt));
-            ui.separator();
-            ui.label("F5: play/stop");
-            ui.separator();
-            ui.label("Esc: quit");
-        });
-    });
-
-    // Central placeholder — the 5-panel layout goes here in E1.3.
-    egui::CentralPanel::default().show_inside(ui, |ui| {
-        ui.vertical_centered(|ui| {
-            ui.add_space(80.0);
-            ui.heading("Viewport");
-            ui.add_space(8.0);
-            ui.label(format!(
-                "GearX-Pro editor - minimal E1.2 runtime.\nResolution: {}x{}",
-                size.0, size.1
-            ));
-            ui.add_space(16.0);
-            ui.label("E1.3 will replace this with the 5-panel dock layout:");
-            ui.label("  * Agent panel (left)");
-            ui.label("  * Viewport (center)");
-            ui.label("  * Hierarchy / Inspector / Asset Browser (right)");
-            ui.label("  * Console / Asset Browser / Scene (bottom)");
-        });
-    });
 }
 
 #[cfg(test)]
@@ -648,5 +946,37 @@ mod tests {
         );
         // F1 is in the named map, so it returns Some(F1)
         assert!(key.is_some());
+    }
+
+    #[test]
+    fn key_translation_delete() {
+        let key = winit_key_to_egui(
+            &PhysicalKey::Code(KeyCode::Delete),
+            &winit::keyboard::Key::Named(NamedKey::Delete),
+        );
+        assert_eq!(key, Some(EguiKey::Delete));
+    }
+
+    #[test]
+    fn key_translation_undo_redo_letters() {
+        let z = winit_key_to_egui(
+            &PhysicalKey::Code(KeyCode::KeyZ),
+            &winit::keyboard::Key::Named(NamedKey::F1),
+        );
+        let y = winit_key_to_egui(
+            &PhysicalKey::Code(KeyCode::KeyY),
+            &winit::keyboard::Key::Named(NamedKey::F1),
+        );
+        assert_eq!(z, Some(EguiKey::Z));
+        assert_eq!(y, Some(EguiKey::Y));
+    }
+
+    #[test]
+    fn editor_scene_spawns_entities() {
+        let mut runtime = EngineRuntime::new();
+        spawn_editor_scene(&mut runtime);
+        let count = crate::engine::scene::count_user_entities(runtime.world());
+        assert!(count >= 6, "expected backdrop + 5 sprites, got {count}");
+        assert!(runtime.world().get_resource::<AtlasRegistry>().is_some());
     }
 }

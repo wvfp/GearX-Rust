@@ -20,10 +20,16 @@ pub use components::{
 #[derive(Resource)]
 pub struct FrameTime(pub f32);
 
+#[cfg_attr(feature = "editor", derive(bevy_reflect::Reflect))]
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TransformComponent {
+    // glam 0.33 is not the version bevy_reflect implements `Reflect` for,
+    // so these fields are edited through typed setters (see editor inspector).
+    #[cfg_attr(feature = "editor", reflect(ignore))]
     pub translation: Vec3,
+    #[cfg_attr(feature = "editor", reflect(ignore))]
     pub rotation: Quat,
+    #[cfg_attr(feature = "editor", reflect(ignore))]
     pub scale: Vec3,
 }
 

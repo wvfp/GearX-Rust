@@ -50,6 +50,14 @@ impl AtlasRegion {
     }
 }
 
+/// `Default` exists so `#[derive(Reflect)]` on `SpriteComponent` can
+/// reconstruct ignored fields; it is not a meaningful atlas region.
+impl Default for AtlasRegion {
+    fn default() -> Self {
+        Self::full(AtlasId(0), (0, 0))
+    }
+}
+
 /// Owned GPU data for a single atlas plus its named regions.
 ///
 /// v0.1: the caller (an asset loader) constructs the `wgpu` side

@@ -1,10 +1,16 @@
-//! E1.1 In-engine editor — top-level module.
+//! E1 In-engine editor — top-level module.
 //!
-//! Hosts the `EditorApp` state machine and editor chrome modules.
-//! Gated behind the `editor` feature (enabled by default).
+//! Hosts the `EditorApp` state machine, the 5-region dock layout and
+//! the viewport. Gated behind the `editor` feature (enabled by default).
 
+pub mod agent;
 pub mod app;
+pub mod chrome;
+pub mod commands;
+pub mod docking;
 pub mod mode;
+pub mod play_world;
 pub mod runtime;
+pub mod selection;
 
 pub use runtime::run_editor;

@@ -112,7 +112,14 @@ impl EngineRuntime {
     }
 
     pub fn with_fixed_dt(fixed_dt: f32) -> Self {
-        let mut world = World::new();
+        Self::with_world(World::new(), fixed_dt)
+    }
+
+    /// Build a runtime around an existing world, registering the frame
+    /// schedules and core resources (`EngineTime`, `FrameTime`,
+    /// `InputState`). Used by the editor's play-world clone (E1.8).
+    pub fn with_world(mut world: World, fixed_dt: f32) -> Self {
+        let fixed_dt = fixed_dt.max(1e-6);
         for phase in FramePhase::ALL {
             world.add_schedule(Schedule::new(phase));
         }

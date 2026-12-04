@@ -86,7 +86,7 @@
 | ID | 问题 | 位置 |
 |----|------|------|
 | P0-1 | ~~测试矩阵被卡住：默认 feature 下 `KeyCode::Numlock` 在 winit 0.31 中不存在；关闭 editor 时 `tests/editor_e2e.rs` 又没有 feature 门控。两种配置都无法编译测试~~ **R0 已修复**（`NumLock` + `#![cfg(feature = "editor")]`） | `crates/gearx/src/engine/editor/runtime.rs`、`crates/gearx/tests/editor_e2e.rs` |
-| P0-2 | 编辑器与引擎是两个独立应用：`EditorHandler` 自建窗口 / 设备 / 事件循环，没有 World、Schedule、RenderBackend | `editor/runtime.rs`（R3/E1.4 接入 runtime） |
+| P0-2 | 编辑器与引擎仍是两个前端：`EditorHandler` 自建窗口 / 设备 / 事件循环，但已持有 `EngineRuntime` 并通过 R2 管线渲染视口（E1.3–E1.10）；窗口与设备尚未由 `RenderBackend`/`DesktopApp` 统一持有（D1 后续） | `editor/runtime.rs` |
 | P0-3 | ~~`GearXEngine::run` 同时拥有窗口、事件循环、World 和渲染，无法在无窗口环境运行；ESC 退出写死在内核~~ **R1 已修复**（`EngineRuntime` + `DesktopApp`，ESC 由应用层处理） | `core.rs` |
 | P0-4 | ~~Module 系统未接入运行时：`HostEnv.world_seed` 占位，运行时子系统不是 Module~~ **R1 已修复**（`Module::register` + `RuntimeBuilder` + `HostEnv.world`） | `kernel/module.rs`、`runtime/` |
 
@@ -151,7 +151,17 @@ R2 完成后（2026-12-03）：
 | `cargo clippy --workspace --all-targets -- -D warnings` | 通过 |
 | `cargo fmt --all -- --check` | 通过 |
 
-集成测试（`crates/gearx/tests/`，19 个文件）与 Agent 栈测试在本次审计中未能运行，原因是上述两个编译阻塞；2026-06 的路线图记录全量为 154 通过。
+R3（E1.3–E1.10）完成后（2026-12-04）：
+
+| 命令 | 结果 |
+|------|------|
+| `cargo test --workspace` | **275 通过 / 3 ignored / 0 失败** |
+| `cargo test -p gearx --no-default-features --features physics,audio` | **160 通过 / 2 ignored / 0 失败** |
+| `cargo test -p gearx --features agent-module,physics,audio` | **313 通过 / 2 ignored / 0 失败** |
+| `cargo clippy --workspace --all-targets -- -D warnings` | 通过 |
+| `cargo fmt --all -- --check` | 通过 |
+
+> E1.10 采用 **editor-local 同步工具层**（`engine/editor/agent`）：不修改 `agent/dev`、不要求 `agent-module`；12 个工具全部经 `CommandStack`，默认 `RuleBasedBackend` 离线可用。真实 LLM 适配与 E1.11（4 个资产编辑器）尚未开始。
 
 ---
 

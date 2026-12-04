@@ -18,7 +18,7 @@ use gearx::engine::ecs::{
 use gearx::engine::scene::{
     apply_to_world, load, load_from_string, save, save_to_string, SceneError, SCENE_FORMAT_VERSION,
 };
-use glam::{Quat, Vec3};
+use glam::{Quat, Vec2, Vec3};
 
 fn make_populated_world() -> (World, [Entity; 4]) {
     let mut world = World::new();
@@ -136,6 +136,44 @@ fn round_trip_preserves_every_component() {
     assert_eq!(names, 1);
     assert_eq!(meshes, 1);
     assert_eq!(cameras, 1);
+}
+
+#[test]
+fn round_trip_preserves_sprites() {
+    use gearx::engine::ecs::components::SpriteComponent;
+    use gearx::engine::scene::count_user_entities;
+
+    let mut world = World::new();
+    world.spawn((
+        NameComponent("hero".into()),
+        SpriteComponent::solid(Vec2::new(1.0, 2.0), Vec2::new(3.0, 4.0), [0.1, 0.2, 0.3]),
+    ));
+
+    let ron = save_to_string(&world, "sprites").unwrap();
+    assert!(ron.contains("Sprite"));
+    let scene = load_from_string(&ron).unwrap();
+
+    let mut world2 = World::new();
+    apply_to_world(&mut world2, &scene);
+    assert_eq!(count_user_entities(&world2), 1);
+
+    let sprite = world2
+        .iter_entities()
+        .find_map(|e| e.get::<SpriteComponent>().cloned())
+        .expect("sprite survived round-trip");
+    match sprite {
+        SpriteComponent::Solid {
+            position,
+            size,
+            color,
+            ..
+        } => {
+            assert_eq!(position, Vec2::new(1.0, 2.0));
+            assert_eq!(size, Vec2::new(3.0, 4.0));
+            assert_eq!(color, [0.1, 0.2, 0.3, 1.0]);
+        }
+        _ => panic!("expected a solid sprite"),
+    }
 }
 
 #[test]

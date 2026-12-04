@@ -25,6 +25,7 @@ use bevy_ecs::prelude::*;
 use serde::{Deserialize, Serialize};
 
 /// A bounded numeric pool with per-second regeneration.
+#[cfg_attr(feature = "editor", derive(bevy_reflect::Reflect))]
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Pool {
     /// Current value. Clamped to `[0, max]` by [`Pool::apply`].

@@ -31,12 +31,16 @@ use crate::engine::render::atlas::AtlasRegion;
 /// need a z-coordinate at the per-sprite level. If you need 3D
 /// placement (e.g. a card in a 3D menu), store a 3D transform on
 /// the same entity and ignore `position`.
+#[cfg_attr(feature = "editor", derive(bevy_reflect::Reflect))]
+#[cfg_attr(feature = "editor", reflect(from_reflect = false))]
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum SpriteComponent {
     /// Solid-colour quad. v0.1 ships only this path; no texture
     /// sampling is performed for it.
     Solid {
+        #[cfg_attr(feature = "editor", reflect(ignore))]
         position: Vec2,
+        #[cfg_attr(feature = "editor", reflect(ignore))]
         size: Vec2,
         color: [f32; 4],
         z_order: f32,
@@ -45,10 +49,13 @@ pub enum SpriteComponent {
     /// `AtlasGpu`. `flip_x` / `flip_y` mirror the UVs at sample
     /// time without mutating the underlying `AtlasRegion`.
     Textured {
+        #[cfg_attr(feature = "editor", reflect(ignore))]
         position: Vec2,
+        #[cfg_attr(feature = "editor", reflect(ignore))]
         size: Vec2,
         color: [f32; 4],
         z_order: f32,
+        #[cfg_attr(feature = "editor", reflect(ignore))]
         region: AtlasRegion,
         flip_x: bool,
         flip_y: bool,

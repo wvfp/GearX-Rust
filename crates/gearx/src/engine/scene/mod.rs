@@ -19,6 +19,7 @@ pub use types::{ComponentEntry, EntityData, Scene, SceneError, SCENE_FORMAT_VERS
 /// it has no user components, so this filter excludes it. M2.6: used
 /// by `GearXEngine::sync_last_engine_state` and the e2e tests.
 pub fn count_user_entities(world: &bevy_ecs::prelude::World) -> usize {
+    use crate::engine::ecs::components::SpriteComponent;
     use crate::engine::ecs::{
         AabbComponent, AccelerationComponent, CameraComponent, LifetimeComponent, MeshComponent,
         NameComponent, TransformComponent, VelocityComponent,
@@ -34,6 +35,7 @@ pub fn count_user_entities(world: &bevy_ecs::prelude::World) -> usize {
                 || e.get::<NameComponent>().is_some()
                 || e.get::<MeshComponent>().is_some()
                 || e.get::<CameraComponent>().is_some()
+                || e.get::<SpriteComponent>().is_some()
         })
         .count()
 }

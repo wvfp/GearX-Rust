@@ -6,6 +6,8 @@ use std::path::Path;
 use bevy_ecs::prelude::*;
 
 #[allow(unused_imports)]
+use crate::engine::ecs::components::SpriteComponent;
+#[allow(unused_imports)]
 use crate::engine::ecs::{
     AabbComponent, AccelerationComponent, CameraComponent, LifetimeComponent, MeshComponent,
     NameComponent, TransformComponent, VelocityComponent,
@@ -71,6 +73,7 @@ pub fn apply_to_world(world: &mut World, scene: &Scene) {
                 || e.get::<NameComponent>().is_some()
                 || e.get::<MeshComponent>().is_some()
                 || e.get::<CameraComponent>().is_some()
+                || e.get::<SpriteComponent>().is_some()
         })
         .map(|e| e.id())
         .collect();
@@ -104,6 +107,9 @@ pub fn apply_to_world(world: &mut World, scene: &Scene) {
                     entity_cmd.insert(c.clone());
                 }
                 ComponentEntry::Camera(c) => {
+                    entity_cmd.insert(c.clone());
+                }
+                ComponentEntry::Sprite(c) => {
                     entity_cmd.insert(c.clone());
                 }
             }

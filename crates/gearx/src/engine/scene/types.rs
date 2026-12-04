@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::engine::ecs::components::SpriteComponent;
 use crate::engine::ecs::{
     AabbComponent, AccelerationComponent, CameraComponent, LifetimeComponent, MeshComponent,
     NameComponent, TransformComponent, VelocityComponent,
@@ -56,6 +57,7 @@ pub enum ComponentEntry {
     Name(NameComponent),
     Mesh(MeshComponent),
     Camera(CameraComponent),
+    Sprite(SpriteComponent),
 }
 
 #[derive(Debug, Error)]

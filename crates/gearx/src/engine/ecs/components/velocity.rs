@@ -2,5 +2,6 @@ use bevy_ecs::prelude::*;
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
 
+#[cfg_attr(feature = "editor", derive(bevy_reflect::Reflect))]
 #[derive(Component, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct VelocityComponent(pub Vec3);
+pub struct VelocityComponent(#[cfg_attr(feature = "editor", reflect(ignore))] pub Vec3);

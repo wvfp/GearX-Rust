@@ -39,11 +39,15 @@ use serde::{Deserialize, Serialize};
 
 /// A generic state-machine record. Auto-impls `Component` for any
 /// `S: Component` — see the module docs.
+#[cfg_attr(feature = "editor", derive(bevy_reflect::Reflect))]
+#[cfg_attr(feature = "editor", reflect(from_reflect = false))]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StateMachine<S> {
     /// Current state.
+    #[cfg_attr(feature = "editor", reflect(ignore))]
     pub current: S,
     /// Previous state, or `None` on the very first frame.
+    #[cfg_attr(feature = "editor", reflect(ignore))]
     pub previous: Option<S>,
     /// Seconds spent in `current`. Reset to 0 on every transition.
     pub elapsed: f32,

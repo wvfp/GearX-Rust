@@ -47,8 +47,12 @@ pub enum EquipSlot {
 /// reloads anyway. User-side modules that need to persist equipment
 /// should look up entity IDs through a `NameComponent` / asset handle
 /// table after scene load.
+#[cfg_attr(feature = "editor", derive(bevy_reflect::Reflect))]
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct EquipmentComponent {
+    // `EquipSlot` / `Entity` are not registered with bevy_reflect; the
+    // inspector shows the slot count and leaves deep editing to tools.
+    #[cfg_attr(feature = "editor", reflect(ignore))]
     pub slots: HashMap<EquipSlot, Entity>,
 }
 

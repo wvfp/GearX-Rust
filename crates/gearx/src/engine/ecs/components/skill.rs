@@ -30,6 +30,7 @@ use serde::{Deserialize, Serialize};
 ///
 /// The skill's behaviour is intentionally **not** stored on this
 /// component — look it up in a user-defined registry by `id`.
+#[cfg_attr(feature = "editor", derive(bevy_reflect::Reflect))]
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SkillComponent {
     /// Stable identifier (e.g. `"fireball"`, `"dash"`, `"heal"`).

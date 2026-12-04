@@ -6,6 +6,7 @@ use std::path::Path;
 use bevy_ecs::prelude::*;
 use bevy_ecs::world::EntityRef;
 
+use crate::engine::ecs::components::SpriteComponent;
 use crate::engine::ecs::{
     AabbComponent, AccelerationComponent, CameraComponent, LifetimeComponent, MeshComponent,
     NameComponent, TransformComponent, VelocityComponent,
@@ -58,7 +59,8 @@ pub fn save(
 /// `EntityData` with one `ComponentEntry` per component that exists.
 ///
 /// The order of `components` is fixed (Transform → Velocity → ... →
-/// Camera) so that two saves of the same world produce identical RON.
+/// Camera → Sprite) so that two saves of the same world produce
+/// identical RON.
 fn extract_entity(entity_ref: EntityRef<'_>) -> EntityData {
     let mut data = EntityData::default();
     if let Some(c) = entity_ref.get::<TransformComponent>() {
@@ -85,6 +87,9 @@ fn extract_entity(entity_ref: EntityRef<'_>) -> EntityData {
     }
     if let Some(c) = entity_ref.get::<CameraComponent>() {
         data.components.push(ComponentEntry::Camera(c.clone()));
+    }
+    if let Some(c) = entity_ref.get::<SpriteComponent>() {
+        data.components.push(ComponentEntry::Sprite(c.clone()));
     }
     data
 }
