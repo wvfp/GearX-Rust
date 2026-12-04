@@ -151,17 +151,17 @@ R2 完成后（2026-12-03）：
 | `cargo clippy --workspace --all-targets -- -D warnings` | 通过 |
 | `cargo fmt --all -- --check` | 通过 |
 
-R3（E1.3–E1.10）完成后（2026-12-04）：
+R3（E1.3–E1.11）完成后（2026-12-04）：
 
 | 命令 | 结果 |
 |------|------|
-| `cargo test --workspace` | **275 通过 / 3 ignored / 0 失败** |
-| `cargo test -p gearx --no-default-features --features physics,audio` | **160 通过 / 2 ignored / 0 失败** |
-| `cargo test -p gearx --features agent-module,physics,audio` | **313 通过 / 2 ignored / 0 失败** |
+| `cargo test --workspace` | **295 通过 / 3 ignored / 0 失败** |
+| `cargo test -p gearx --no-default-features --features physics,audio` | **161 通过 / 2 ignored / 0 失败** |
+| `cargo test -p gearx --features agent-module,physics,audio` | **333 通过 / 2 ignored / 0 失败** |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 通过 |
 | `cargo fmt --all -- --check` | 通过 |
 
-> E1.10 采用 **editor-local 同步工具层**（`engine/editor/agent`）：不修改 `agent/dev`、不要求 `agent-module`；12 个工具全部经 `CommandStack`，默认 `RuleBasedBackend` 离线可用。真实 LLM 适配与 E1.11（4 个资产编辑器）尚未开始。
+> E1.10 采用 **editor-local 同步工具层**（`engine/editor/agent`）：不修改 `agent/dev`、不要求 `agent-module`；12 个工具全部经 `CommandStack`，默认 `RuleBasedBackend` 离线可用。E1.11 交付 Select/Move 视口工具与 sprite / animation / tilemap / font 四个资产子编辑器。真实 LLM 适配尚未开始。
 
 ---
 
@@ -337,6 +337,6 @@ R0 ─► R1 ─► R2 ─► R3 ─► R4 ─► R7
 | 文档 | 处理 |
 |------|------|
 | `plans/2026-06-10-full-engine-roadmap.md` | ✅ 文首已标注"M1、M2 已交付，M3 起由 docs/ROADMAP.md 接替" |
-| `plans/2026-06-10-editor-e1.md` | ✅ 勾选 E1.1、E1.2；E1.4、E1.10 按 R2 / R5 调整 |
+| `plans/2026-06-10-editor-e1.md` | ✅ 勾选 E1.1–E1.11；E1.4、E1.10 按 R2 / R5 调整 |
 | `specs/2026-06-10-complete-2d-engine-design.md` | ✅ 已标注实际为 stub 的验收项（贴图精灵、UI / 瓦片 / 文字渲染） |
 | `AGENTS.md` | ✅ R0 已同步 |
