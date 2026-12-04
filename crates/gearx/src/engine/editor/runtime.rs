@@ -63,6 +63,23 @@ pub fn run_editor(app: EditorApp, play_scene: Option<String>) -> Result<()> {
     Ok(())
 }
 
+/// Replace the placeholder authoring scene with the RON file at `path`.
+/// Returns `false` (keeping the placeholder) when the file cannot load.
+fn load_startup_scene(runtime: &mut EngineRuntime, path: &str) -> bool {
+    match crate::engine::scene::load(path) {
+        Ok(scene) => {
+            let count = scene.entities.len();
+            crate::engine::scene::apply_to_world(runtime.world_mut(), &scene);
+            info!(target: "gearx::editor", "loaded startup scene {path} ({count} entities)");
+            true
+        }
+        Err(e) => {
+            warn!(target: "gearx::editor", "failed to load startup scene {path}: {e}");
+            false
+        }
+    }
+}
+
 /// Populate a small authoring scene so the viewport has something to
 /// show. E1.5 lists these entities in the Hierarchy panel; scene loading
 /// (E1.8) replaces the placeholder content.
@@ -137,11 +154,14 @@ impl EditorHandler {
     fn new(app: EditorApp, play_scene: Option<String>) -> Self {
         let mut runtime = EngineRuntime::new();
         spawn_editor_scene(&mut runtime);
+        if let Some(scene_path) = play_scene.as_deref() {
+            load_startup_scene(&mut runtime, scene_path);
+        }
 
         let tab_path = TabState::default_path();
         let tabs = TabState::load(&tab_path).unwrap_or_default();
 
-        Self {
+        let mut handler = Self {
             app,
             play_scene,
             window: None,
@@ -171,7 +191,12 @@ impl EditorHandler {
             tool_mode: ToolMode::Select,
             move_drag: None,
             asset_editors: AssetEditors::default(),
+        };
+        // `--play <scene>` boots straight into a running play world.
+        if handler.app.mode().is_active() {
+            handler.start_play();
         }
+        handler
     }
 
     fn ensure_egui_initialized(&mut self) {
@@ -342,6 +367,14 @@ impl EditorHandler {
         dt: f32,
         size: (u32, u32),
     ) {
+        // Play mode hides the editor chrome: only the game viewport remains.
+        if mode.is_active() {
+            egui::CentralPanel::default().show_inside(ui, |ui| {
+                self.paint_viewport(ui, mode);
+            });
+            return;
+        }
+
         // Ctrl+Z / Ctrl+Y undo-redo (editor mode only; play mode has no
         // command history).
         if mode.is_editor() {
@@ -492,52 +525,57 @@ impl EditorHandler {
             }
         }
 
-        // E1.11: primary click selects, primary drag moves the selection.
-        if let Some(pos) = response.hover_pos() {
-            let (wx, wy) = self.viewport_state.screen_to_world(pos, rect);
-            let world_pos = Vec2::new(wx, wy);
-            let primary_pressed = ui.input(|i| i.pointer.button_pressed(PointerButton::Primary));
-            let primary_down = ui.input(|i| i.pointer.button_down(PointerButton::Primary));
+        // Scene tools and asset drops only apply to the authoring world.
+        if mode.is_editor() {
+            // E1.11: primary click selects, primary drag moves the selection.
+            if let Some(pos) = response.hover_pos() {
+                let (wx, wy) = self.viewport_state.screen_to_world(pos, rect);
+                let world_pos = Vec2::new(wx, wy);
+                let primary_pressed =
+                    ui.input(|i| i.pointer.button_pressed(PointerButton::Primary));
+                let primary_down = ui.input(|i| i.pointer.button_down(PointerButton::Primary));
 
-            if primary_pressed {
-                match self.tool_mode {
-                    ToolMode::Select => {
-                        let picked = select::pick_entity(self.runtime.world(), world_pos);
-                        self.selection.select(picked);
-                    }
-                    ToolMode::Move => {
-                        if let Some(entity) = self.selection.selected() {
-                            self.move_drag =
-                                move_tool::begin(self.runtime.world(), entity, world_pos);
+                if primary_pressed {
+                    match self.tool_mode {
+                        ToolMode::Select => {
+                            let picked = select::pick_entity(self.runtime.world(), world_pos);
+                            self.selection.select(picked);
+                        }
+                        ToolMode::Move => {
+                            if let Some(entity) = self.selection.selected() {
+                                self.move_drag =
+                                    move_tool::begin(self.runtime.world(), entity, world_pos);
+                            }
                         }
                     }
                 }
-            }
-            if primary_down {
-                if let Some(drag) = self.move_drag {
-                    move_tool::apply(self.runtime.world_mut(), &drag, world_pos);
+                if primary_down {
+                    if let Some(drag) = self.move_drag {
+                        move_tool::apply(self.runtime.world_mut(), &drag, world_pos);
+                    }
                 }
             }
-        }
 
-        if ui.input(|i| i.pointer.any_released()) {
-            if let Some(drag) = self.move_drag.take() {
-                if let Some(command) = move_tool::finish(self.runtime.world(), &drag) {
-                    let (commands, runtime) = (&mut self.commands, self.runtime.world_mut());
-                    commands.push(command, runtime);
-                }
-            }
-        }
-
-        // Drop an asset dragged from the Assets tab (E1.7).
-        if ui.input(|i| i.pointer.any_released()) {
-            if let Some(path) = self.asset_panel.drag.take() {
-                if let Some(pos) = ui.input(|i| i.pointer.latest_pos()) {
-                    if rect.contains(pos) {
-                        let (x, y) = self.viewport_state.screen_to_world(pos, rect);
-                        let command = SpawnEntityCommand::from_asset(&path, Vec2::new(x, y));
+            if ui.input(|i| i.pointer.any_released()) {
+                if let Some(drag) = self.move_drag.take() {
+                    if let Some(command) = move_tool::finish(self.runtime.world(), &drag) {
                         let (commands, runtime) = (&mut self.commands, self.runtime.world_mut());
-                        commands.push(Box::new(command), runtime);
+                        commands.push(command, runtime);
+                    }
+                }
+            }
+
+            // Drop an asset dragged from the Assets tab (E1.7).
+            if ui.input(|i| i.pointer.any_released()) {
+                if let Some(path) = self.asset_panel.drag.take() {
+                    if let Some(pos) = ui.input(|i| i.pointer.latest_pos()) {
+                        if rect.contains(pos) {
+                            let (x, y) = self.viewport_state.screen_to_world(pos, rect);
+                            let command = SpawnEntityCommand::from_asset(&path, Vec2::new(x, y));
+                            let (commands, runtime) =
+                                (&mut self.commands, self.runtime.world_mut());
+                            commands.push(Box::new(command), runtime);
+                        }
                     }
                 }
             }
@@ -600,13 +638,18 @@ impl EditorHandler {
             }
         }
 
+        let hint = if mode.is_active() {
+            format!("{:?}  |  F5: stop   Esc: back to editor", mode)
+        } else {
+            format!(
+                "{} entities  |  MMB: pan  wheel: zoom",
+                crate::engine::scene::count_user_entities(self.runtime.world())
+            )
+        };
         painter.text(
             rect.left_top() + EguiVec2::new(8.0, 6.0),
             egui::Align2::LEFT_TOP,
-            format!(
-                "{} entities  |  drag: pan  wheel: zoom",
-                crate::engine::scene::count_user_entities(self.runtime.world())
-            ),
+            hint,
             egui::FontId::monospace(12.0),
             Color32::from_rgb(140, 150, 170),
         );
@@ -1035,5 +1078,38 @@ mod tests {
         let count = crate::engine::scene::count_user_entities(runtime.world());
         assert!(count >= 6, "expected backdrop + 5 sprites, got {count}");
         assert!(runtime.world().get_resource::<AtlasRegistry>().is_some());
+    }
+
+    #[test]
+    fn startup_scene_replaces_placeholder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("startup.ron");
+        let mut source = EngineRuntime::new();
+        source.world_mut().spawn((
+            NameComponent("hero".into()),
+            SpriteComponent::solid(Vec2::new(1.0, 2.0), Vec2::ONE, [1.0, 0.0, 0.0]),
+        ));
+        crate::engine::scene::save(source.world(), "startup", &path).unwrap();
+
+        let mut runtime = EngineRuntime::new();
+        spawn_editor_scene(&mut runtime);
+        assert!(load_startup_scene(&mut runtime, path.to_str().unwrap()));
+        assert_eq!(
+            crate::engine::scene::count_user_entities(runtime.world()),
+            1
+        );
+        assert!(runtime.world().get_resource::<AtlasRegistry>().is_some());
+    }
+
+    #[test]
+    fn missing_startup_scene_keeps_placeholder() {
+        let mut runtime = EngineRuntime::new();
+        spawn_editor_scene(&mut runtime);
+        let before = crate::engine::scene::count_user_entities(runtime.world());
+        assert!(!load_startup_scene(&mut runtime, "does/not/exist.ron"));
+        assert_eq!(
+            crate::engine::scene::count_user_entities(runtime.world()),
+            before
+        );
     }
 }
