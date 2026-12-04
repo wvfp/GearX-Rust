@@ -50,6 +50,10 @@ impl EditorTool for SpawnEntity {
         "Spawn a solid sprite: {name?, position?: [x, y], color?: [r, g, b]}."
     }
 
+    fn is_write(&self) -> bool {
+        true
+    }
+
     fn invoke(&self, ctx: &mut EditorContext<'_>, args: Value) -> Result<Value, ToolError> {
         let name = args.get("name").and_then(Value::as_str).unwrap_or("Sprite");
         let position = vec2_arg(&args, "position", Vec2::ZERO);
@@ -70,6 +74,10 @@ impl EditorTool for DespawnEntity {
 
     fn description(&self) -> &'static str {
         "Despawn an entity by id, name or `selected: true`."
+    }
+
+    fn is_write(&self) -> bool {
+        true
     }
 
     fn invoke(&self, ctx: &mut EditorContext<'_>, args: Value) -> Result<Value, ToolError> {
@@ -101,6 +109,10 @@ impl EditorTool for SetField {
 
     fn description(&self) -> &'static str {
         "Set a component field: {target, component, field, value}."
+    }
+
+    fn is_write(&self) -> bool {
+        true
     }
 
     fn invoke(&self, ctx: &mut EditorContext<'_>, args: Value) -> Result<Value, ToolError> {
@@ -137,6 +149,10 @@ impl EditorTool for SetEntityName {
         "Rename an entity: {target, name}."
     }
 
+    fn is_write(&self) -> bool {
+        true
+    }
+
     fn invoke(&self, ctx: &mut EditorContext<'_>, args: Value) -> Result<Value, ToolError> {
         let entity = ctx.resolve_entity(&args)?;
         let name = args
@@ -159,6 +175,10 @@ impl EditorTool for SetParent {
 
     fn description(&self) -> &'static str {
         "Set an entity's editor parent: {target, parent?: id | null}."
+    }
+
+    fn is_write(&self) -> bool {
+        true
     }
 
     fn invoke(&self, ctx: &mut EditorContext<'_>, args: Value) -> Result<Value, ToolError> {
@@ -188,12 +208,14 @@ mod tests {
         world: &'a mut World,
         commands: &'a mut CommandStack,
         selection: &'a mut SelectionResource,
+        requests: &'a mut Vec<super::super::HostRequest>,
     ) -> EditorContext<'a> {
         EditorContext {
             world,
             commands,
             selection,
             mode: EditorMode::Editor,
+            requests,
         }
     }
 
@@ -202,7 +224,8 @@ mod tests {
         let mut world = World::new();
         let mut commands = CommandStack::new();
         let mut selection = SelectionResource::new();
-        let mut ctx = context(&mut world, &mut commands, &mut selection);
+        let mut requests = Vec::new();
+        let mut ctx = context(&mut world, &mut commands, &mut selection, &mut requests);
 
         SpawnEntity
             .invoke(
@@ -223,7 +246,8 @@ mod tests {
         let mut commands = CommandStack::new();
         let mut selection = SelectionResource::new();
         selection.select(Some(entity));
-        let mut ctx = context(&mut world, &mut commands, &mut selection);
+        let mut requests = Vec::new();
+        let mut ctx = context(&mut world, &mut commands, &mut selection, &mut requests);
 
         DespawnEntity
             .invoke(&mut ctx, json!({"selected": true}))
@@ -241,7 +265,8 @@ mod tests {
         let entity = world.spawn(TransformComponent::default()).id();
         let mut commands = CommandStack::new();
         let mut selection = SelectionResource::new();
-        let mut ctx = context(&mut world, &mut commands, &mut selection);
+        let mut requests = Vec::new();
+        let mut ctx = context(&mut world, &mut commands, &mut selection, &mut requests);
 
         SetField
             .invoke(
@@ -278,7 +303,8 @@ mod tests {
         let entity = world.spawn(NameComponent("before".into())).id();
         let mut commands = CommandStack::new();
         let mut selection = SelectionResource::new();
-        let mut ctx = context(&mut world, &mut commands, &mut selection);
+        let mut requests = Vec::new();
+        let mut ctx = context(&mut world, &mut commands, &mut selection, &mut requests);
 
         SetEntityName
             .invoke(
@@ -301,7 +327,8 @@ mod tests {
         let child = world.spawn(NameComponent("c".into())).id();
         let mut commands = CommandStack::new();
         let mut selection = SelectionResource::new();
-        let mut ctx = context(&mut world, &mut commands, &mut selection);
+        let mut requests = Vec::new();
+        let mut ctx = context(&mut world, &mut commands, &mut selection, &mut requests);
 
         SetParent
             .invoke(

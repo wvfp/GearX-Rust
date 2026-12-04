@@ -10,6 +10,7 @@ pub mod chrome;
 pub mod commands;
 pub mod docking;
 pub mod mode;
+pub mod play_agent;
 pub mod play_world;
 pub mod runtime;
 pub mod selection;

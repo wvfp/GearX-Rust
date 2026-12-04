@@ -19,7 +19,10 @@ use crate::engine::ecs::TransformComponent;
 use crate::engine::editor::chrome::inspector::InspectorState;
 
 /// Deferred editor mutation with an inverse.
-pub trait Command: Send {
+///
+/// `Sync` is required so a `CommandStack` can live inside a bevy `Resource`
+/// (the Play-mode agent keeps one for its tool calls).
+pub trait Command: Send + Sync {
     fn name(&self) -> &str;
     fn execute(&mut self, world: &mut World);
     fn undo(&mut self, world: &mut World);

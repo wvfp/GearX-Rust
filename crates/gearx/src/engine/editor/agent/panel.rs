@@ -1,10 +1,12 @@
-//! E1.10 — egui Agent panel.
+//! E1.10 / R5 — egui Agent panel backed by [`EngineHostCore`].
+
+use std::sync::Arc;
 
 use egui::Ui;
-use serde_json::json;
 
-use super::backend::{EditorAgentBackend, RuleBasedBackend};
-use super::protocol::{AgentMessage, AgentRequest};
+use super::backend::EditorAgentBackend;
+use super::host::{EngineHostCore, WritePolicy};
+use super::protocol::{AgentMessage, ToolCallRequest};
 use super::tools::{EditorContext, EditorToolRegistry};
 use crate::engine::editor::mode::EditorMode;
 
@@ -18,8 +20,7 @@ pub fn can_accept_input(mode: EditorMode) -> bool {
 pub struct AgentPanel {
     pub transcript: Vec<AgentMessage>,
     pub input: String,
-    backend: Box<dyn EditorAgentBackend>,
-    registry: EditorToolRegistry,
+    core: EngineHostCore,
 }
 
 impl Default for AgentPanel {
@@ -33,18 +34,22 @@ impl AgentPanel {
         Self {
             transcript: Vec::new(),
             input: String::new(),
-            backend: Box::new(RuleBasedBackend),
-            registry: EditorToolRegistry::with_defaults(),
+            core: EngineHostCore::with_defaults(WritePolicy::Confirm),
         }
     }
 
     pub fn with_backend(mut self, backend: Box<dyn EditorAgentBackend>) -> Self {
-        self.backend = backend;
+        self.core = EngineHostCore::new(self.core.registry(), backend, WritePolicy::Confirm);
         self
     }
 
-    pub fn registry(&self) -> &EditorToolRegistry {
-        &self.registry
+    /// Shared registry, handed to the Play-mode agent when a play world starts.
+    pub fn registry(&self) -> Arc<EditorToolRegistry> {
+        self.core.registry()
+    }
+
+    pub fn pending(&self) -> Option<&ToolCallRequest> {
+        self.core.pending()
     }
 
     /// Turn the current input into a reply + tool executions.
@@ -54,42 +59,26 @@ impl AgentPanel {
             return;
         }
         self.input.clear();
-        self.transcript.push(AgentMessage::User(prompt.clone()));
-
-        let request = AgentRequest {
-            prompt,
-            tools: self.registry.names(),
-        };
-        let reply = self.backend.respond(&request);
-        if !reply.text.is_empty() {
-            self.transcript.push(AgentMessage::Assistant(reply.text));
-        }
-
-        for call in reply.calls {
-            self.transcript.push(AgentMessage::ToolCall {
-                name: call.name.clone(),
-                args: call.args.clone(),
-            });
-            match self.registry.invoke(ctx, &call.name, call.args) {
-                Ok(output) => self.transcript.push(AgentMessage::ToolResult {
-                    name: call.name,
-                    ok: true,
-                    output,
-                }),
-                Err(error) => self.transcript.push(AgentMessage::ToolResult {
-                    name: call.name,
-                    ok: false,
-                    output: json!(error.0),
-                }),
-            }
-        }
+        let messages = self.core.submit(prompt, ctx);
+        self.transcript.extend(messages);
     }
 
-    /// Draw the transcript, input field and send button.
+    /// Approve or cancel the parked write and continue the queue.
+    pub fn confirm(&mut self, ctx: &mut EditorContext<'_>, approve: bool) {
+        let messages = self.core.confirm(ctx, approve);
+        self.transcript.extend(messages);
+    }
+
+    /// Append a message produced outside the tool loop (e.g. screenshot result).
+    pub fn push_message(&mut self, message: AgentMessage) {
+        self.transcript.push(message);
+    }
+
+    /// Draw the transcript, pending confirmation card and input field.
     pub fn render(&mut self, ui: &mut Ui, ctx: &mut EditorContext<'_>) {
         ui.horizontal(|ui| {
             ui.heading("Agent");
-            ui.label(format!("{} tools", self.registry.names().len()));
+            ui.label(format!("{} tools", self.core.registry().names().len()));
         });
         ui.separator();
 
@@ -120,6 +109,24 @@ impl AgentPanel {
             if !enabled {
                 ui.label("Stop play mode to edit with the agent.");
             }
+
+            let pending = self.core.pending().cloned();
+            if let Some(call) = pending {
+                ui.colored_label(
+                    egui::Color32::YELLOW,
+                    format!("Confirm write: {} {}", call.name, call.args),
+                );
+                ui.horizontal(|ui| {
+                    if ui.button("Confirm").clicked() {
+                        self.confirm(ctx, true);
+                    }
+                    if ui.button("Cancel").clicked() {
+                        self.confirm(ctx, false);
+                    }
+                });
+                return;
+            }
+
             let response = ui.add(
                 egui::TextEdit::singleline(&mut self.input)
                     .hint_text("自然语言或工具请求")
@@ -146,6 +153,7 @@ mod tests {
         world: &'a mut World,
         commands: &'a mut CommandStack,
         selection: &'a mut SelectionResource,
+        requests: &'a mut Vec<super::super::tools::HostRequest>,
         mode: EditorMode,
     ) -> EditorContext<'a> {
         EditorContext {
@@ -153,6 +161,7 @@ mod tests {
             commands,
             selection,
             mode,
+            requests,
         }
     }
 
@@ -162,10 +171,12 @@ mod tests {
         world.spawn(crate::engine::ecs::components::NameComponent("hero".into()));
         let mut commands = CommandStack::new();
         let mut selection = SelectionResource::new();
+        let mut requests = Vec::new();
         let mut ctx = context(
             &mut world,
             &mut commands,
             &mut selection,
+            &mut requests,
             EditorMode::Editor,
         );
 
@@ -180,21 +191,28 @@ mod tests {
     }
 
     #[test]
-    fn panel_spawn_is_undoable() {
+    fn panel_spawn_requires_confirmation_and_is_undoable() {
         let mut world = World::new();
         let mut commands = CommandStack::new();
         let mut selection = SelectionResource::new();
+        let mut requests = Vec::new();
         let mut ctx = context(
             &mut world,
             &mut commands,
             &mut selection,
+            &mut requests,
             EditorMode::Editor,
         );
 
         let mut panel = AgentPanel::new();
         panel.input = "加一个红色方块".into();
         panel.submit(&mut ctx);
+        assert_eq!(count_user_entities(ctx.world), 0);
+        assert!(panel.pending().is_some());
+
+        panel.confirm(&mut ctx, true);
         assert_eq!(count_user_entities(ctx.world), 1);
+        assert!(panel.pending().is_none());
 
         ctx.commands.undo(ctx.world);
         assert_eq!(count_user_entities(ctx.world), 0);

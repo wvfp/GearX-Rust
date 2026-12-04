@@ -27,6 +27,10 @@ impl EditorTool for SaveScene {
         "Save the current scene: {path, name?}."
     }
 
+    fn is_write(&self) -> bool {
+        true
+    }
+
     fn invoke(&self, ctx: &mut EditorContext<'_>, args: Value) -> Result<Value, ToolError> {
         let path = path_arg(&args, "path")?;
         let name = args.get("name").and_then(Value::as_str).unwrap_or("editor");
@@ -52,6 +56,10 @@ impl EditorTool for LoadScene {
 
     fn description(&self) -> &'static str {
         "Load a scene from RON: {path}. Clears undo history."
+    }
+
+    fn is_write(&self) -> bool {
+        true
     }
 
     fn invoke(&self, ctx: &mut EditorContext<'_>, args: Value) -> Result<Value, ToolError> {
@@ -126,12 +134,14 @@ mod tests {
         world: &'a mut World,
         commands: &'a mut CommandStack,
         selection: &'a mut SelectionResource,
+        requests: &'a mut Vec<crate::engine::editor::agent::tools::HostRequest>,
     ) -> EditorContext<'a> {
         EditorContext {
             world,
             commands,
             selection,
             mode: EditorMode::Editor,
+            requests,
         }
     }
 
@@ -149,7 +159,8 @@ mod tests {
         let mut selection = SelectionResource::new();
 
         {
-            let mut ctx = context(&mut world, &mut commands, &mut selection);
+            let mut requests = Vec::new();
+            let mut ctx = context(&mut world, &mut commands, &mut selection, &mut requests);
             SaveScene
                 .invoke(&mut ctx, json!({"path": path.display().to_string()}))
                 .unwrap();
@@ -160,7 +171,8 @@ mod tests {
         let mut commands2 = CommandStack::new();
         let mut selection2 = SelectionResource::new();
         {
-            let mut ctx = context(&mut fresh, &mut commands2, &mut selection2);
+            let mut requests = Vec::new();
+            let mut ctx = context(&mut fresh, &mut commands2, &mut selection2, &mut requests);
             let result = LoadScene
                 .invoke(&mut ctx, json!({"path": path.display().to_string()}))
                 .unwrap();
@@ -193,7 +205,8 @@ mod tests {
         );
         assert!(commands.can_undo());
 
-        let mut ctx = context(&mut world, &mut commands, &mut selection);
+        let mut requests = Vec::new();
+        let mut ctx = context(&mut world, &mut commands, &mut selection, &mut requests);
         LoadScene
             .invoke(&mut ctx, json!({"path": path.display().to_string()}))
             .unwrap();
@@ -209,7 +222,8 @@ mod tests {
         let mut world = World::new();
         let mut commands = CommandStack::new();
         let mut selection = SelectionResource::new();
-        let mut ctx = context(&mut world, &mut commands, &mut selection);
+        let mut requests = Vec::new();
+        let mut ctx = context(&mut world, &mut commands, &mut selection, &mut requests);
 
         let result = ListAssets
             .invoke(

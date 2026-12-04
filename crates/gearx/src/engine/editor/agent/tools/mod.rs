@@ -5,12 +5,14 @@
 //! [`CommandStack`], so Ctrl+Z covers agent edits exactly like manual
 //! edits.
 
+mod play_tools;
 mod scene_edit;
 mod scene_io;
 mod scene_query;
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::path::PathBuf;
 
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::World;
@@ -40,12 +42,32 @@ impl fmt::Display for ToolError {
 
 impl std::error::Error for ToolError {}
 
+/// Control actions queued by tools that the runtime must execute after the
+/// UI pass (mode transitions cannot happen while the UI is being laid out).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayCommand {
+    Start,
+    Pause,
+    Stop,
+    Status,
+}
+
+/// Side effect requested by a tool. `EditorHandler` drains these after the
+/// egui frame and performs the GPU / mode work.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HostRequest {
+    Screenshot { path: Option<PathBuf> },
+    Play(PlayCommand),
+}
+
 /// Everything a tool may touch. Built once per frame by the panel.
 pub struct EditorContext<'a> {
     pub world: &'a mut World,
     pub commands: &'a mut CommandStack,
     pub selection: &'a mut SelectionResource,
     pub mode: EditorMode,
+    /// Deferred side effects (screenshot / play control).
+    pub requests: &'a mut Vec<HostRequest>,
 }
 
 impl EditorContext<'_> {
@@ -95,6 +117,11 @@ pub trait EditorTool: Send + Sync {
     fn schema(&self) -> Value {
         Value::Null
     }
+    /// Whether this tool mutates the authoring World and should be
+    /// confirmed before it runs. Read-only and control tools return `false`.
+    fn is_write(&self) -> bool {
+        false
+    }
     fn invoke(&self, ctx: &mut EditorContext<'_>, args: Value) -> Result<Value, ToolError>;
 }
 
@@ -120,6 +147,8 @@ impl EditorToolRegistry {
         registry.register(scene_io::SaveScene);
         registry.register(scene_io::LoadScene);
         registry.register(scene_io::ListAssets);
+        registry.register(play_tools::TakeScreenshot);
+        registry.register(play_tools::RunPlayMode);
         registry
     }
 
@@ -133,6 +162,14 @@ impl EditorToolRegistry {
 
     pub fn names(&self) -> Vec<&'static str> {
         self.tools.keys().copied().collect()
+    }
+
+    /// Whether `name` mutates the authoring World. Unknown tools error.
+    pub fn is_write(&self, name: &str) -> Result<bool, ToolError> {
+        let tool = self
+            .get(name)
+            .ok_or_else(|| ToolError::new(format!("unknown tool `{name}`")))?;
+        Ok(tool.is_write())
     }
 
     pub fn invoke(
@@ -162,22 +199,42 @@ mod tests {
         world: &'a mut World,
         commands: &'a mut CommandStack,
         selection: &'a mut SelectionResource,
+        requests: &'a mut Vec<HostRequest>,
     ) -> EditorContext<'a> {
         EditorContext {
             world,
             commands,
             selection,
             mode: EditorMode::Editor,
+            requests,
         }
     }
 
     #[test]
-    fn registry_exposes_twelve_tools() {
+    fn registry_exposes_fourteen_tools() {
         let registry = EditorToolRegistry::with_defaults();
-        assert_eq!(registry.names().len(), 12);
+        assert_eq!(registry.names().len(), 14);
         assert!(registry.get("list_entities").is_some());
         assert!(registry.get("set_field").is_some());
         assert!(registry.get("list_assets").is_some());
+        assert!(registry.get("take_screenshot").is_some());
+        assert!(registry.get("run_play_mode").is_some());
+    }
+
+    #[test]
+    fn registry_classifies_read_and_write_tools() {
+        let registry = EditorToolRegistry::with_defaults();
+        assert!(!registry.is_write("list_entities").unwrap());
+        assert!(!registry.is_write("get_scene_summary").unwrap());
+        assert!(!registry.is_write("list_assets").unwrap());
+        assert!(!registry.is_write("take_screenshot").unwrap());
+        assert!(!registry.is_write("run_play_mode").unwrap());
+        assert!(registry.is_write("spawn_entity").unwrap());
+        assert!(registry.is_write("despawn_entity").unwrap());
+        assert!(registry.is_write("set_field").unwrap());
+        assert!(registry.is_write("save_scene").unwrap());
+        assert!(registry.is_write("load_scene").unwrap());
+        assert!(registry.is_write("unknown").is_err());
     }
 
     #[test]
@@ -186,7 +243,8 @@ mod tests {
         let entity = world.spawn(NameComponent("hero".into())).id();
         let mut commands = CommandStack::new();
         let mut selection = SelectionResource::new();
-        let ctx = test_context(&mut world, &mut commands, &mut selection);
+        let mut requests = Vec::new();
+        let ctx = test_context(&mut world, &mut commands, &mut selection, &mut requests);
 
         let by_id = ctx
             .resolve_entity(&serde_json::json!({ "entity": entity.to_bits() }))
@@ -212,7 +270,8 @@ mod tests {
         let mut world = World::new();
         let mut commands = CommandStack::new();
         let mut selection = SelectionResource::new();
-        let mut ctx = test_context(&mut world, &mut commands, &mut selection);
+        let mut requests = Vec::new();
+        let mut ctx = test_context(&mut world, &mut commands, &mut selection, &mut requests);
         let registry = EditorToolRegistry::with_defaults();
         assert!(registry.invoke(&mut ctx, "nope", Value::Null).is_err());
     }

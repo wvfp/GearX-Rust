@@ -8,6 +8,7 @@ use anyhow::Result;
 use glam::Vec3;
 
 use crate::engine::camera::OrthographicCamera;
+use crate::engine::editor::agent::screenshot::{padded_row_bytes, unpad_convert, PixelLayout};
 use crate::engine::render::{
     collect_sprites, render_sprites, AtlasRegistry, SpritePipeline, ViewportTarget,
 };
@@ -145,6 +146,86 @@ impl ViewportRenderer {
             wgpu::FilterMode::Linear,
         );
         egui_renderer.free_texture(&old);
+    }
+
+    /// Copy the last rendered viewport back to CPU memory as RGBA8.
+    ///
+    /// Used by `take_screenshot`; the target texture already has
+    /// `COPY_SRC` enabled.
+    pub fn read_pixels(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> Result<(Vec<u8>, (u32, u32))> {
+        let (width, height) = self.target.size;
+        let layout = match self.target.format {
+            wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Rgba8UnormSrgb => {
+                PixelLayout::Rgba8
+            }
+            wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb => {
+                PixelLayout::Bgra8
+            }
+            other => {
+                anyhow::bail!("unsupported viewport format for screenshot: {other:?}");
+            }
+        };
+
+        let padded_row = padded_row_bytes(width, 4);
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("screenshot_readback"),
+            size: padded_row as u64 * height as u64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("screenshot_encoder"),
+        });
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: &self.target.texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded_row),
+                    rows_per_image: Some(height),
+                },
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        queue.submit(std::iter::once(encoder.finish()));
+
+        let slice = buffer.slice(..);
+        let (tx, rx) = std::sync::mpsc::channel();
+        slice.map_async(wgpu::MapMode::Read, move |result| {
+            let _ = tx.send(result);
+        });
+        device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|error| anyhow::anyhow!("device poll failed: {error}"))?;
+        rx.recv()
+            .map_err(|_| anyhow::anyhow!("screenshot readback channel closed"))?
+            .map_err(|error| anyhow::anyhow!("map_async failed: {error}"))?;
+
+        let data = {
+            let view = slice.get_mapped_range();
+            view.to_vec()
+        };
+        buffer.unmap();
+
+        Ok((
+            unpad_convert(&data, width, height, padded_row, layout),
+            (width, height),
+        ))
     }
 
     /// Render the runtime world into the offscreen target.

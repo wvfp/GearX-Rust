@@ -161,11 +161,13 @@ mod tests {
         selection: &mut SelectionResource,
         args: Value,
     ) -> Value {
+        let mut requests = Vec::new();
         let mut ctx = EditorContext {
             world,
             commands,
             selection,
             mode: EditorMode::Editor,
+            requests: &mut requests,
         };
         tool.invoke(&mut ctx, args).unwrap()
     }

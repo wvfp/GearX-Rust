@@ -32,7 +32,9 @@ use egui::{
     PointerButton, Pos2, RawInput, Rect, TouchPhase, Ui, Vec2 as EguiVec2,
 };
 
-use super::agent::{AgentPanel, EditorContext};
+use super::agent::protocol::AgentMessage;
+use super::agent::screenshot;
+use super::agent::{AgentPanel, EditorContext, HostRequest, PlayCommand};
 use super::app::EditorApp;
 use super::asset_editors::AssetEditors;
 use super::chrome::asset_browser::AssetPanelState;
@@ -40,6 +42,7 @@ use super::chrome::viewport::{ViewportRenderer, ViewportState, BASE_VIEW_HEIGHT}
 use super::commands::{CommandStack, SpawnEntityCommand};
 use super::docking::{BottomTabViewer, Docking, RightTabViewer, TabState};
 use super::mode::EditorMode;
+use super::play_agent;
 use super::play_world::PlayWorldManager;
 use super::selection::SelectionResource;
 use super::tools::{move_tool, select, ToolMode};
@@ -191,6 +194,9 @@ struct EditorHandler {
     play: Option<PlayWorldManager>,
     commands: CommandStack,
     agent: AgentPanel,
+    /// Side effects queued by agent tools, drained after the egui frame.
+    host_requests: Vec<HostRequest>,
+    screenshot_seq: u64,
     tool_mode: ToolMode,
     move_drag: Option<move_tool::MoveDrag>,
     asset_editors: AssetEditors,
@@ -274,6 +280,8 @@ impl EditorHandler {
             play: None,
             commands: CommandStack::new(),
             agent: AgentPanel::new(),
+            host_requests: Vec::new(),
+            screenshot_seq: 0,
             tool_mode: ToolMode::Select,
             move_drag: None,
             asset_editors: AssetEditors::default(),
@@ -334,6 +342,11 @@ impl EditorHandler {
         if let Some(runtime) = manager.runtime_mut() {
             runtime.world_mut().insert_resource(self.assets.clone());
         }
+        // Play-mode ECS agent shares the editor's tool registry.
+        let registry = self.agent.registry();
+        if let Some(runtime) = manager.runtime_mut() {
+            play_agent::install(runtime, registry);
+        }
         self.play = Some(manager);
     }
 
@@ -391,6 +404,98 @@ impl EditorHandler {
         }
     }
 
+    /// Execute a tool side effect after the egui frame.
+    fn handle_host_request(&mut self, request: HostRequest) {
+        match request {
+            HostRequest::Screenshot { path } => self.capture_screenshot(path),
+            HostRequest::Play(command) => self.apply_play_command(command),
+        }
+    }
+
+    /// Screenshots land in `<project>/screenshots`, or `./screenshots`.
+    fn screenshot_dir(&self) -> PathBuf {
+        match &self.project {
+            Some((root, _)) => root.join("screenshots"),
+            None => std::env::current_dir()
+                .unwrap_or_default()
+                .join("screenshots"),
+        }
+    }
+
+    fn capture_screenshot(&mut self, requested: Option<PathBuf>) {
+        let dir = self.screenshot_dir();
+        let path = screenshot::resolve_path(&dir, requested.as_deref(), self.screenshot_seq);
+        self.screenshot_seq += 1;
+
+        let result = (|| -> Result<(u32, u32)> {
+            let device = self
+                .device
+                .as_ref()
+                .ok_or_else(|| anyhow::anyhow!("GPU device not ready"))?;
+            let queue = self
+                .queue
+                .as_ref()
+                .ok_or_else(|| anyhow::anyhow!("GPU queue not ready"))?;
+            let viewport = self
+                .viewport
+                .as_ref()
+                .ok_or_else(|| anyhow::anyhow!("viewport not ready"))?;
+            let (rgba, (width, height)) = viewport.read_pixels(device, queue)?;
+            let image = image::RgbaImage::from_raw(width, height, rgba)
+                .ok_or_else(|| anyhow::anyhow!("screenshot buffer size mismatch"))?;
+            if let Some(parent) = path.parent() {
+                if !parent.as_os_str().is_empty() {
+                    std::fs::create_dir_all(parent)?;
+                }
+            }
+            image.save(&path)?;
+            Ok((width, height))
+        })();
+
+        match result {
+            Ok((width, height)) => {
+                info!(
+                    target: "gearx::editor",
+                    "screenshot saved to {} ({width}x{height})", path.display()
+                );
+                self.agent.push_message(AgentMessage::ToolResult {
+                    name: "take_screenshot".into(),
+                    ok: true,
+                    output: serde_json::json!({
+                        "path": path.display().to_string(),
+                        "width": width,
+                        "height": height,
+                    }),
+                });
+            }
+            Err(error) => {
+                warn!(target: "gearx::editor", "screenshot failed: {error}");
+                self.agent.push_message(AgentMessage::ToolResult {
+                    name: "take_screenshot".into(),
+                    ok: false,
+                    output: serde_json::json!(error.to_string()),
+                });
+            }
+        }
+    }
+
+    fn apply_play_command(&mut self, command: PlayCommand) {
+        match command {
+            PlayCommand::Start => {
+                if self.app.mode().is_editor() {
+                    self.start_play();
+                }
+                self.app.play();
+            }
+            PlayCommand::Pause => self.app.pause(),
+            PlayCommand::Stop => {
+                self.stop_play();
+                self.app.stop();
+            }
+            PlayCommand::Status => {}
+        }
+    }
+
     fn render_egui_frame(&mut self) {
         let ctx = self.egui_ctx.as_ref().expect("egui_ctx").clone();
         // Per-frame: push the time delta so animations are smooth.
@@ -418,6 +523,13 @@ impl EditorHandler {
         let full: FullOutput = ctx.run_ui(std::mem::take(&mut self.egui_raw), |ui| {
             self.paint_editor_ui(ui, mode, frame, dt, size);
         });
+
+        // Agent tools queue side effects instead of touching the GPU or
+        // mode state directly; run them now that the viewport has rendered.
+        let requests = std::mem::take(&mut self.host_requests);
+        for request in requests {
+            self.handle_host_request(request);
+        }
 
         // Paint tessellated primitives via egui-wgpu
         let renderer = self.egui_renderer.as_mut().expect("egui_renderer");
@@ -599,6 +711,7 @@ impl EditorHandler {
                     commands: &mut self.commands,
                     selection: &mut self.selection,
                     mode,
+                    requests: &mut self.host_requests,
                 };
                 self.agent.render(ui, &mut ctx);
             });
